@@ -1,0 +1,92 @@
+extends: radam.yaml
+
+# The supplement freezes the baseline semantics but does not provide numerical
+# Adam hyperparameters. The values below are frozen project parameters.
+euclidean_adam_ilc_experiment:
+  method: euclidean_adam_ilc
+  mode: joint_configuration_fk_ambient_chordal_euclidean_adam_ilc
+  method_variant: ambient_coordinatewise_adam_damped_jacobian_joint_update_v1
+  trial_count: 10
+  canonical_knot_count: 200
+  render_every_trials: 2
+  render_point_delay_s: 0.01
+  wait_for_final_viewer_close: true
+  raw_checkpoint_every_trials: 10
+  fk_backend_tolerance_m: 2.0e-9
+
+  learning_semantics:
+    within_trial_feedback: false
+    command_update_between_trials: true
+    optimizer_state_preserved_between_trials: true
+    error_source: ambient_executed_chordal_tracking_error
+    adam_gradient: mujoco_fk_output_minus_desired_xyz
+    paper_update_space: ambient_xyz_R3
+    plant_command_space: five_joint_configuration_R5
+    robot_adaptation: damped_position_jacobian_inverse
+    update_timing: after_complete_200_knot_trial
+    uses_paper_f_or_grad_f: false
+
+  learning_rule:
+    formula: >-
+      g_k_t=y_k_t-y_des_t;
+      m_k_t=beta1*m_previous_t+(1-beta1)*g_k_t;
+      v_k_t=beta2*v_previous_t+(1-beta2)*(g_k_t elementwise_squared);
+      delta_u_k_t=-eta*mhat_k_t/(sqrt(vhat_k_t)+epsilon);
+      delta_q_k_t=J_pen(q_k_t)^dagger_damped*delta_u_k_t;
+      q_k_plus_1_t=q_k_t+delta_q_k_t
+    learning_rate_m: 0.001
+    beta1: 0.9
+    beta2: 0.999
+    epsilon_m: 1.0e-8
+    bias_correction: true
+    second_moment: coordinatewise_ambient_xyz
+    maximum_ambient_update_m: 0.003
+    jacobian_damping: 1.0e-4
+    maximum_joint_update_rad: 0.12
+    endpoint_closure: true
+    joint_limit_policy: clip_and_record
+    hyperparameter_source: project_formal_parameters_not_numerically_specified_by_supplement
+
+  plant:
+    initial_command: frozen_Q1_shared_with_radam_pid_and_pd_ilc
+    measured_output: raw_mujoco_mj_forward_pen_tip
+    analytical_jacobian: standard_DH_pen_position_jacobian
+    inverse_kinematics_inside_trial: false
+    output_projection: false
+    joint_manifold_retraction: false
+
+  evaluation:
+    tracking_source: raw_mujoco_mj_forward_pen_tip
+    paper_inward_surface_distance_m_source: raw_unprojected_fk_output
+    riemannian_loss_reported: false
+    riemannian_gradient_reported: false
+    geometric_contact_definition: abs_implicit_residual_le_1e_minus_10
+    geometric_contact_ratio_denominator: 200_canonical_knots
+    geometric_contact_ratio_requirement: measured_not_constrained
+
+  trajectory_overlay:
+    enabled: true
+    source_field: raw_mujoco_mj_forward_pen_tip
+    output_projection: forbidden
+    display_normal_offset_m: 0.0008
+    desired:
+      visible: false
+      color_name: gray
+      rgba: [0.45, 0.45, 0.45, 1.0]
+      line_width_px: 13.0
+    initial_Q1:
+      label: Initial Q1
+      color_name: gray
+      rgba: [0.45, 0.45, 0.45, 1.0]
+      line_width_px: 13.0
+    trial_palette:
+      - {color_name: blue,       rgba: [0.00, 0.45, 0.70, 1.0]}
+      - {color_name: sky_blue,   rgba: [0.34, 0.71, 0.91, 1.0]}
+      - {color_name: green,      rgba: [0.00, 0.62, 0.45, 1.0]}
+      - {color_name: yellow,     rgba: [0.94, 0.89, 0.26, 1.0]}
+      - {color_name: red,        rgba: [0.80, 0.10, 0.10, 1.0]}
+      - {color_name: orange,     rgba: [0.90, 0.62, 0.00, 1.0]}
+      - {color_name: purple,     rgba: [0.80, 0.48, 0.66, 1.0]}
+      - {color_name: vermillion, rgba: [0.84, 0.37, 0.00, 1.0]}
+    maximum_trial_line_width_px: 13.0
+    minimum_trial_line_width_px: 13.0

@@ -1,0 +1,62 @@
+<?xml version="1.0"?>
+<mujoco model="soarm101_drawing_scene">
+  <!--
+    Directly renderable experiment scene: five-joint robot, rigid pen, and
+    test subject. Python only applies calibrated config overrides at runtime.
+    World poses are frozen from the calibrated SO-ARM101 model.
+  -->
+  <compiler angle="radian"
+            meshdir="../../robot/meshes"/>
+  <option timestep="0.004" integrator="implicitfast"/>
+
+  <visual>
+    <headlight diffuse="0.75 0.75 0.75" ambient="0.45 0.45 0.45"
+               specular="0.15 0.15 0.15"/>
+    <global azimuth="160" elevation="-20"/>
+  </visual>
+
+  <asset>
+    <texture type="2d" name="groundplane" builtin="checker"
+             rgb1="0.22 0.24 0.27" rgb2="0.28 0.30 0.34"
+             mark="edge" markrgb="0.08 0.08 0.10" width="64" height="64"/>
+    <material name="groundplane" texture="groundplane" texuniform="true"
+              texrepeat="5 5" reflectance="0.05"/>
+    <model name="soarm101_new_model"
+           file="../../robot/mjcf/soarm101_new.xml"/>
+    <!-- test_subject.STL is authored in millimetres. -->
+    <mesh name="test_subject_mesh" file="test_subject.STL"
+          scale="0.001 0.001 0.001"/>
+    <material name="test_subject_material" rgba="0.90 0.91 0.93 1"
+              reflectance="0.12" specular="0.08"/>
+  </asset>
+
+  <worldbody>
+    <light pos="0 0 2" dir="0 0 -1" directional="true"/>
+    <geom name="floor" type="plane" size="0 0 0.05" material="groundplane"/>
+
+    <!-- single_arm.urdf.xacro: base_xyz="0 0.205 0.0074". -->
+    <body name="robot_mount" pos="0 0.205 0.0074" quat="1 0 0 0">
+      <attach model="soarm101_new_model" body="base" prefix=""/>
+    </body>
+
+    <!--
+      The complete STL (including its pedestal) is visual-only.  Drawing
+      contact uses the analytical ellipsoid named test_subject, whose world
+      centre is (0.35, 0.0648, 0.075) m for the default body pose.  Its lower
+      pole is therefore 22.8 mm above the floor; no pedestal collider is
+      needed for the drawing experiment.
+    -->
+    <body name="test_subject_body" pos="0.26 0 0" quat="1 0 0 0">
+      <geom name="test_subject_visual" type="mesh" mesh="test_subject_mesh"
+            pos="0.18 0 0.1272" quat="0 0 1 0"
+            material="test_subject_material"
+            contype="0" conaffinity="0"/>
+      <geom name="test_subject" type="ellipsoid"
+            size="0.09 0.0648 0.0522"
+            pos="0.09 0.0648 0.075" quat="1 0 0 0"
+            rgba="0 0 0 0"
+            contype="1" conaffinity="1" condim="3"
+            friction="0.6 0.01 0.001" solref="0.01 1"/>
+    </body>
+  </worldbody>
+</mujoco>

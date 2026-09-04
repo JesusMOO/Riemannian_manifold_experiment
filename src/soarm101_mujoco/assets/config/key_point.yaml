@@ -1,0 +1,677 @@
+# Formal result-recording / experiment protocol contract.
+# This file defines the single-layer SO-ARM101 implicit-joint-manifold
+# experiment. It describes the deterministic kinematic FK study only.
+
+contract_type: formal_result_recording_and_experiment_protocol
+schema_version: joint_manifold_v5_q_filtered_control_shaping
+paper_run_readiness: ready
+paper_run_readiness_reason:
+  - all_method_parameters_are_frozen_for_formal_runs
+  - initialization_Q1_artifacts_are_frozen_per_case
+
+experiment_identity:
+  name: soarm101_pen_joint_configuration_implicit_manifold_radam_ilc
+  primary_method: radam_ilc
+  comparison_method: euclidean_adam_ilc
+  implemented_methods: [radam_ilc, pid, pd_ilc, euclidean_adam_ilc]
+  target_paper_comparison_methods:
+    - pid
+    - pd_ilc
+    - euclidean_adam_ilc
+    - radam_ilc
+    - radamw_ilc
+  experiment_layer: single_layer_kinematic_fk
+  study_scope: deterministic_kinematic_fk_only
+  interpretation: >-
+    Optimize the complete five-joint trajectory Q_k on the implicit product
+    manifold M_q^200. Ellipsoid chart coordinates define the loss and metric
+    only; every command remains a joint trajectory and every evaluated output
+    is the unprojected pen-tip FK result.
+
+frozen_model:
+  robot_mjcf: soarm101_new.xml
+  joint_count: 5
+  joint_order:
+    - shoulder_pan
+    - shoulder_lift
+    - elbow_flex
+    - wrist_flex
+    - wrist_roll
+  fixed_tool_transform:
+    source: soarm101_pen_standard_dh.csv
+    parent: tool_mount
+    child: pen_tip
+    distance_m: 0.1655
+    actuated_joint: false
+  gripper_present: false
+  sixth_servo_present: false
+  forward_kinematics:
+    analytical_backend: standard_DH_RzTzTxRx
+    output_validation_backend: mujoco_mj_forward_pen_tip_site
+    maximum_backend_difference_m: 2.0e-9
+
+frozen_surface:
+  geometry: current_analytical_ellipsoid_collision_geom
+  visual_stl: test_subject.STL
+  visual_stl_role: visualization_only
+  axes_m: [0.090, 0.0648, 0.0522]
+  world_center_m: [0.35, 0.0648, 0.075]
+  quaternion_wxyz: [1.0, 0.0, 0.0, 0.0]
+  local_coordinate_rule: p_local = R_surface_transpose * (y_world - center_world)
+  implicit_equation: >-
+    h(y)=(p_local_x/0.090)^2+(p_local_y/0.0648)^2+
+    (p_local_z/0.0522)^2-1
+  output_manifold: M_y={y in R3:h(y)=0}
+
+trajectory_and_trials:
+  desired_trajectory: frozen_endpoint_included_heart_on_current_ellipsoid
+  desired_source: trajectory_validation.heart
+  desired_knot_count: 200
+  optimization_block_count: 200
+  duplicate_endpoint_policy: first_and_last_joint_configuration_are_tied
+  ilc_trial_count: 10
+  pid_execution_count: 1
+  early_stopping: false
+  canonical_knot_semantics: discrete_trajectory_index_not_seconds
+  aggregation_hierarchy:
+    - knot_samples_to_trial_summary
+    - trial_summaries_to_run_summary
+  prohibited_aggregation:
+    - treat_200_times_10_knots_as_independent_observations
+    - best_trial_as_headline_result
+
+optimization_variable:
+  symbol: Q_k
+  definition: Q_k=(q_k_1,...,q_k_200)
+  single_block_shape: [5]
+  trajectory_shape: [200, 5]
+  units: rad
+  meaning: commanded_and_exactly_realized_joint_configuration_in_kinematic_model
+  input_is_surface_point_trajectory: false
+  input_is_joint_trajectory: true
+
+raw_output:
+  symbol: Y_k
+  definition: y_k_t=FK_pen(q_k_t)
+  trajectory_shape: [200, 3]
+  units: m
+  authoritative_backend: raw_mujoco_mj_forward_pen_tip
+  analytical_DH_used_for_gradient_and_retraction: true
+  projection_before_learning_or_metrics: forbidden
+  closest_surface_projection_may_replace_output: false
+
+formal_trial_pipeline:
+  - load_frozen_Q_k_joint_trajectory
+  - evaluate_200_raw_pen_tip_outputs_with_mujoco_mj_forward
+  - verify_standard_DH_and_mujoco_FK_agreement
+  - verify_all_raw_outputs_are_on_current_ellipsoid
+  - compute_ellipsoid_metric_quadratic_and_cubic_tracking_loss
+  - compute_relative_chart_increment_smoothness_loss
+  - compute_analytical_DH_position_jacobian
+  - pull_chart_loss_covector_back_to_joint_coordinates
+  - raise_and_project_gradient_with_regularized_pullback_metric
+  - transport_previous_momentum_by_new_tangent_projection
+  - update_block_scalar_second_moment
+  - compute_tangent_RAdam_step
+  - apply_periodic_zero_phase_trajectory_domain_Q_filter
+  - project_filtered_step_back_to_joint_manifold_tangent_spaces
+  - limit_each_step_by_current_tracking_error
+  - restart_momentum_when_direction_is_poorly_aligned
+  - retract_joint_configuration_with_Newton_correction
+  - evaluate_candidate_with_raw_mujoco_FK
+  - armijo_backtrack_until_loss_and_feasibility_checks_pass
+  - accept_Q_k_plus_1_only_after_raw_constraint_joint_limit_endpoint_and_loss_checks
+  - record_raw_samples_trial_summary_and_optimizer_state
+
+pid_baseline_extension:
+  role: paper_within_trajectory_feedback_baseline
+  method: pid
+  implementation: sequential_closed_loop_cartesian_PID_with_damped_position_Jacobian_inverse
+  shared_with_radam:
+    - robot_MJCF_DH_and_fixed_pen_geometry
+    - analytical_ellipsoid_and_visual_STL
+    - desired_200_knot_heart
+    - frozen_initial_joint_trajectory_Q1
+    - raw_MuJoCo_mj_forward_output_backend
+    - single_200_knot_path_execution
+    - initialization_case_and_seed_pairing
+  controller_clock: canonical_knot_index_not_physical_seconds
+  feedback_error: desired_xyz_minus_current_pre_feedback_MuJoCo_FK_xyz
+  feedback_mapping: damped_position_Jacobian_inverse_to_joint_correction
+  nominal_increment: q_nominal_t_minus_q_nominal_t_minus_1
+  feedback_state_propagation: >-
+    q_pre_t equals q_commanded_t_minus_1 plus the current nominal joint
+    increment; q_pre_1 equals q_nominal_1
+  pre_feedback_measurement_per_knot: one_raw_MuJoCo_mj_forward_pen_tip_output
+  post_feedback_measurement_per_knot: one_raw_MuJoCo_mj_forward_pen_tip_output
+  execution_count: 1
+  trial_domain_learning: false
+  controller_state_initialized_before_execution: true
+  optimizer_state_present: false
+  formal_trial_IK_call_count: 0
+  output_projection: forbidden
+  joint_manifold_retraction: forbidden
+  strict_output_manifold_membership_required: false
+  inward_surface_distance_interpretation: first_order_normal_distance_from_raw_output_m
+  loss_f_qk_reported: false
+  riemannian_gradient_reported: false
+  execution_semantics: single_sequential_closed_loop_path_execution_not_learning_curve
+  gain_status: frozen_for_formal_runs
+  gain_source: >-
+    The supplement specifies classical within-trajectory PID semantics but no
+    numerical PID gains; the configured gains are frozen project parameters.
+
+pid_execution_policy:
+  execution_count: 1
+  nominal_feedforward: frozen_Q1
+  nominal_increment_propagated_from_previous_command: true
+  online_pre_feedback_measurements: 200
+  online_post_feedback_measurements: 200
+  PID_integral_state_initialization: zero
+  PID_previous_error_initialization: absent
+  trial_domain_command_update_state: absent
+  optimizer_state: absent
+
+pd_ilc_baseline_extension:
+  role: paper_across_trial_learning_baseline
+  method: pd_ilc
+  paper_semantics: ambient_command_updated_by_chordal_tracking_error_across_trials
+  current_robot_adaptation: >-
+    The ambient XYZ PD learning signal is mapped by the damped SO-ARM101 pen
+    position Jacobian inverse to the five-joint command accepted by the shared
+    MuJoCo FK plant.
+  learning_error: e_k_t=y_des_t-y_k_t_in_ambient_R3
+  learning_rule: c_k_t=L_p*e_k_t+L_d*periodic_canonical_derivative(e_k_t)
+  command_update: Q_k_plus_1=Q_k+damped_Jacobian_inverse_times_c_k
+  command_update_between_trials: true
+  learning_state_preserved_between_trials: true
+  formal_trial_IK_call_count: 0
+  output_projection: forbidden
+  joint_manifold_retraction: forbidden
+  strict_output_manifold_membership_required: false
+  loss_f_qk_reported: false
+  riemannian_gradient_reported: false
+  gain_status: frozen_for_formal_runs
+  gain_source: project_formal_parameters_not_numerically_specified_by_supplement
+
+pd_ilc_trial_pipeline:
+  - load_Q_k_joint_trajectory
+  - evaluate_200_raw_pen_tip_outputs_with_mujoco_mj_forward
+  - compute_ambient_chordal_tracking_error
+  - compute_periodic_canonical_error_derivative
+  - form_ambient_PD_learning_signal
+  - map_signal_to_joint_update_with_damped_position_Jacobian_inverse
+  - apply_joint_limits_and_endpoint_closure
+  - preserve_Q_k_plus_1_for_the_next_trial
+  - record_raw_tracking_inward_surface_distance_and_learning_state
+
+euclidean_adam_ilc_baseline_extension:
+  role: paper_across_trial_euclidean_adaptive_learning_baseline
+  method: euclidean_adam_ilc
+  paper_semantics: Euclidean_Adam_applied_to_ambient_chordal_tracking_error
+  current_robot_adaptation: >-
+    Adam first and coordinate-wise second moments remain in ambient XYZ. The
+    resulting ambient step is mapped by the damped SO-ARM101 pen position
+    Jacobian inverse to the five-joint command accepted by the shared MuJoCo
+    FK plant.
+  chordal_error: e_k_t=y_des_t-y_k_t
+  adam_gradient: g_k_t=y_k_t-y_des_t=-e_k_t
+  first_moment: coordinatewise_ambient_XYZ
+  second_moment: coordinatewise_ambient_XYZ
+  bias_correction: true
+  command_update_between_trials: true
+  optimizer_state_preserved_between_trials: true
+  formal_trial_IK_call_count: 0
+  output_projection: forbidden
+  joint_manifold_retraction: forbidden
+  strict_output_manifold_membership_required: false
+  uses_paper_f_or_grad_f: false
+  loss_f_qk_reported: false
+  riemannian_gradient_reported: false
+  hyperparameter_status: frozen_for_formal_runs
+  hyperparameter_source: project_formal_parameters_not_numerically_specified_by_supplement
+
+euclidean_adam_ilc_trial_pipeline:
+  - load_Q_k_joint_trajectory
+  - evaluate_200_raw_pen_tip_outputs_with_mujoco_mj_forward
+  - compute_ambient_chordal_error_and_Euclidean_gradient
+  - update_ambient_coordinatewise_Adam_first_and_second_moments
+  - apply_bias_correction_and_form_ambient_Adam_step
+  - map_ambient_step_to_joint_update_with_damped_position_Jacobian_inverse
+  - apply_joint_limits_and_endpoint_closure
+  - preserve_Q_k_plus_1_and_Adam_state_for_the_next_trial
+  - record_raw_tracking_inward_surface_distance_and_complete_Adam_state
+
+forbidden_formal_trial_operations:
+  - inverse_kinematics
+  - surface_chart_command_update
+  - output_to_ellipsoid_projection
+  - Broyden_plant_sensitivity
+  - executed_chart_uv_feedback
+
+initialization_policy:
+  role: construct_and_freeze_Q1_before_trial_1
+  selectable_cases:
+    - heart
+    - circle
+    - triangle
+  physical_initial_curves:
+    heart: 0.58_times_desired_heart_in_surface_chart
+    circle: 0.5_times_desired_characteristic_radius_circle
+    triangle: 0.5_times_desired_characteristic_radius_rounded_triangle
+  offline_solver: sequential_position_IK_then_joint_manifold_Newton_projection
+  offline_solver_allowed: true
+  formal_trial_IK_call_count: 0
+  initialization_records:
+    - initial_joint_position_rad
+    - intended_initial_surface_xyz_m
+    - initial_fk_output_xyz_m
+    - initialization_ik_success
+    - initialization_ik_position_error_m
+    - initialization_ik_iterations
+    - post_retraction_constraint_residual
+    - initial_joint_trajectory_sha256
+  reset_optimizer_between_initialization_cases: true
+  shared_Q1_rule: >-
+    PID, RAdam, RAdamW, PD-ILC, and Euclidean Adam must use the same physical
+    frozen joint trajectory Q1 (or its explicitly defined method-space image)
+    for a given initialization case, model hash, and surface hash.
+
+joint_configuration_manifold:
+  symbol: M_q
+  definition: M_q={q in R5:h(FK_pen(q))=0}
+  equivalent_definition: M_q=FK_pen_preimage_of_M_y
+  regular_dimension_when_rank_condition_holds: 4
+  product_manifold: M_Q=M_q^200
+  regularity_condition: norm(a(q))>regularity_tolerance
+  joint_manifold_normal: a(q)=J_pen(q)^T*grad_y_h(FK_pen(q))
+  tangent_space: T_q_M_q={xi in R5:a(q)^T*xi=0}
+  metric: regularized_ellipsoid_metric_pullback_to_joint_coordinates
+  chart_to_joint_jacobian: B(q)=D_q(chart_of_FK_pen(q))
+  metric_formula: H(q)=B(q)^T*G(chart(FK_pen(q)))*B(q)+gamma*I
+  metric_regularization_gamma: 1.0e-4
+  tangent_projector: P_H=I-H_inverse_a*aT/(aT*H_inverse_a+mu)
+  projection_damping_mu: 1.0e-12
+  regularity_tolerance: 1.0e-10
+
+strict_output_constraint:
+  applies_to: [radam_ilc, radamw_ilc]
+  checked_source: raw_mujoco_mj_forward_pen_tip
+  membership_tolerance: 1.0e-10
+  acceptance_condition: max_t(abs(h(FK_pen(q_k_t))))<=1.0e-10
+  required_membership_ratio: 1.0
+  numerical_expectation: machine_precision_when_Newton_converges
+  violation_policy: mark_trial_invalid_abort_run_preserve_raw_data
+  output_projection_as_repair: forbidden
+  scope: all_200_discrete_knots
+  continuous_inter_knot_claim: not_made
+
+geometric_contact_metric:
+  reporting_name: geometric_contact_ratio
+  role: unified_surface_contact_metric_for_all_methods
+  contact_model: ideal_zero_radius_pen_tip_point
+  checked_source: raw_mujoco_mj_forward_pen_tip
+  active_condition: abs(h(FK_pen(q_k_t)))<=1.0e-10
+  implicit_residual_tolerance: 1.0e-10
+  denominator: exactly_200_canonical_knots_per_trial
+  trial_formula: count(geometric_contact_active)/200
+  only_permitted_contact_ratio_source: exactly_200_canonical_knots
+  radam_and_radamw_required_ratio: 1.0
+  ambient_method_requirement: measured_not_constrained
+  alias_of_existing_manifold_membership_test: true
+  continuous_inter_knot_contact_claim: false
+
+radam_objective:
+  applies_to: [radam_ilc]
+  optimization_variable: joint_trajectory_Q_in_R_200_by_5
+  chart_role: loss_and_metric_only_never_command
+  formula: mean_t(half*r_t^2+alpha_over_3*r_t^3)+relative_increment_smoothness
+  tracking_distance: r_t=sqrt(delta_uv_t^T*G(desired_uv_t)*delta_uv_t)
+  cubic_weight_alpha_per_m: 100.0
+  smoothness_weight_rho: 0.01
+  smoothness_residual: >-
+    (uv_{t+1}-uv_t)-(desired_uv_{t+1}-desired_uv_t)
+  T: 200
+  tracking_source: raw_unprojected_FK_output
+  surface_penalty: forbidden
+  manifold_penalty: forbidden
+  inward_surface_distance_enters_loss: forbidden
+  joint_penalty: forbidden
+  weight_decay: false
+  paper_adaptation_note: >-
+    The quadratic+cubic ellipsoid-metric tracking idea is borrowed from the
+    supplement. Relative-increment smoothing replaces raw-increment smoothing
+    so the desired heart is not contracted. Joint angles, not chart points,
+    remain the optimized variables.
+
+baseline_objectives:
+  applies_to: [pid, pd_ilc, euclidean_adam_ilc]
+  uses_radam_f_or_grad_f: false
+  fairness_rule: same_desired_same_Q1_same_trial_count_same_model
+
+gradient_policy:
+  joint_coordinate_covector: b_t=B_t^T*d_f_over_d_uv_t
+  riemannian_gradient: g_R_t=P_H_t*H_t_inverse*b_t
+  executed_robot_tracking_error_substitution: not_applicable_kinematic_fk
+  numerical_gradient_noise: disabled
+
+radam_optimizer:
+  eta_k: eta_0/k^0.55
+  eta_0: 0.03
+  beta_k: 0.90
+  theta_k: 1-(1-0.96)/k^0.6
+  epsilon: 1.0e-8
+  lambda_k: 0.0
+  first_moment: tangent_vector_per_knot
+  second_moment: scalar_per_manifold_knot
+  second_moment_formula: v_k_t=theta_k*v_previous_t+(1-theta_k)*norm_H(g_R_k_t)^2
+  coordinatewise_euclidean_second_moment: forbidden
+  tangent_step: s_k_t=-eta_k*m_k_t/(sqrt(v_k_t)+epsilon)
+  minimum_descent_cosine: 0.30
+  poor_direction_policy: restart_first_moment_from_current_gradient
+  armijo_coefficient: 1.0e-4
+  loss_acceptance_atol: 1.0e-15
+  control_theoretic_learning_filter:
+    type: symmetric_zero_phase_noncausal_Q_filter
+    role: suppress_high_spatial_frequency_trial_updates
+    domain: joint_tangent_update_over_trajectory_knot_index
+    kernel: [0.0625, 0.25, 0.375, 0.25, 0.0625]
+    passes: 2
+    boundary: periodic_over_199_unique_knots_then_duplicate_endpoint
+    dc_gain: 1.0
+    post_filter_tangent_projection: required
+  local_learning_gain_limit:
+    formula: norm_H(step_t)<=0.50*max(r_t,5.0e-5_m)
+    role: prevent_normalized_RAdam_from_over_updating_low_error_knots
+
+vector_transport:
+  implementation: projection_vector_transport
+  formula: transported_momentum=P_q_new*m_old
+  exact_Levi_Civita_parallel_transport: false
+  isometry_claim: not_made
+  recorded_diagnostic: maximum_transport_norm_error
+
+retraction:
+  implementation: joint_space_Newton_level_set_correction
+  initial_candidate: q_plus_tangent_step
+  correction: q_next=q-h(FK(q))*a(q)/(a(q)^T*a(q)+mu)
+  maximum_iterations: 20
+  global_step_backtracking: powers_of_one_half_with_raw_FK_Armijo_acceptance
+  maximum_backtracking_steps: 20
+  convergence_tolerance: 1.0e-10
+  joint_limits_enforced: true
+  acceptance_checks:
+    - raw_mujoco_FK_membership_for_all_200_knots
+    - joint_limits
+    - duplicate_endpoint_closure
+    - Armijo_objective_decrease
+  failure_policy: reject_candidate_then_mark_trial_invalid_if_all_scales_fail
+  corrected_quantity: joint_configuration
+  output_projection: forbidden
+
+evaluation_metrics:
+  primary_tracking:
+    - tracking_rmse_m
+    - tracking_mae_m
+    - tracking_p95_m
+    - tracking_max_m
+  trajectory_rendering_quality:
+    description: >-
+      diagnostics of trial-domain tracking-error variation; used to detect
+      high-frequency kinks that make early rendered trajectories look broken
+    fields:
+      - trajectory_increment_error_rmse_m
+      - trajectory_second_difference_error_max_m
+      - trajectory_segment_length_cv
+  strict_manifold:
+    - implicit_constraint_residual_mean_abs
+    - implicit_constraint_residual_max_abs
+    - manifold_membership_ratio
+  geometric_contact:
+    definition: ideal_point_pen_tip_on_ellipsoid_within_membership_tolerance
+    fields:
+      - geometric_contact_active
+      - geometric_contact_ratio
+      - tail10_geometric_contact_ratio
+      - final_geometric_contact_ratio
+      - minimum_geometric_contact_ratio
+    required_for_all_methods: true
+    radam_required_value_every_valid_trial: 1.0
+    mujoco_collision_contact: not_claimed
+  physical_surface_secondary:
+    formula: abs(h(y))/norm(grad_y_h(y))
+    fields:
+      - surface_conformity_rmse_m
+      - surface_conformity_p95_m
+      - surface_conformity_max_m
+  inward_surface_distance:
+    formula: max(0,-h(p)/norm(grad_p_h(p)))
+    description: first-order normal distance to the implicit surface, not exact closest-point distance
+    units: m
+    source: raw_unprojected_FK_output
+    enters_loss: false
+    fields:
+      - paper_inward_surface_distance_mean_m
+      - paper_inward_surface_distance_p95_m
+      - paper_inward_surface_distance_max_m
+  kinematic_integrity:
+    - maximum_fk_backend_difference_m
+    - minimum_joint_limit_margin_rad
+    - minimum_joint_manifold_normal_norm
+
+raw_result_artifacts:
+  run_manifest_yaml:
+    content:
+      - resolved_config_and_hash
+      - source_DH_MJCF_mesh_hashes
+      - model_surface_optimizer_and_initialization_semantics
+      - desired_and_initial_joint_trajectory_hashes
+  initial_joint_trajectory_npz:
+    source_of_truth_for_Q1: true
+  sample_arrays_npz:
+    leading_rows: trial_count_times_200
+    content:
+      - desired_surface_and_chart_reference
+      - input_joint_configuration
+      - analytical_and_MuJoCo_raw_FK_output
+      - analytical_position_Jacobian
+      - output_chart_coordinates_and_desired_metric
+      - chart_loss_covector_and_chart_to_joint_Jacobian
+      - regularized_pullback_metric
+      - tracking_error
+      - implicit_constraint_and_surface_distance
+      - geometric_contact_active
+      - inward_surface_distance_m
+      - Euclidean_and_Riemannian_gradients
+  optimizer_state_arrays_npz:
+    leading_rows: trial_count
+    content:
+      - Q_k_and_Q_k_plus_1
+      - eta_beta_theta_epsilon
+      - transported_and_updated_first_moment
+      - block_scalar_second_moment
+      - unfiltered_and_Q_filtered_tangent_steps
+      - Q_filter_correction_norm
+      - error_relative_step_scale_and_limited_knot_count
+      - effective_tangent_step
+      - primary_retraction_iterations_per_knot
+      - endpoint_closure_retraction_iterations_per_knot
+      - total_retraction_iterations_per_knot
+      - retraction_correction_norm_rad
+      - retraction_residual_and_step_scale
+      - objective_components_and_accepted_candidate_loss
+      - line_search_descent_cosine_and_momentum_restart
+      - trajectory_increment_and_second_difference_error_diagnostics
+  trial_metrics_csv:
+    one_row_per_trial: true
+  seed_summary_yaml:
+    headline_source: tail10_and_AUC10_not_best_trial
+  removed_artifacts:
+    - IK_fields_inside_formal_trials
+    - projected_executed_surface_trajectory
+    - Broyden_plant_sensitivity_state
+
+pid_result_artifacts:
+  run_manifest_yaml:
+    records:
+      - controller_gains_limits_and_damping
+      - single_execution_no_trial_domain_learning_semantics
+      - controller_initialization_policy
+      - desired_Q1_model_and_source_hashes
+  initial_joint_trajectory_npz:
+    identical_Q1_hash_required_for_radam_comparison: true
+  sample_arrays_npz:
+    leading_rows: 200_single_execution_samples
+    records:
+      - nominal_increment_and_pre_feedback_joint_configuration
+      - measured_pre_feedback_output_and_feedback_error
+      - measured_post_feedback_output_and_replay_difference
+      - proportional_integral_and_derivative_terms
+      - saturated_cartesian_and_joint_corrections
+      - commanded_joint_configuration
+      - raw_analytical_and_MuJoCo_FK_outputs
+      - tracking_surface_deviation_and_inward_surface_distance_m
+      - geometric_contact_active
+  optimizer_state_arrays_npz: not_applicable
+  trial_metrics_csv:
+    one_row_per_trial: true
+  seed_summary_yaml:
+    source: single_execution_metrics
+    learning_metrics_AUC10_k50: not_applicable
+
+pd_ilc_result_artifacts:
+  run_manifest_yaml:
+    records:
+      - paper_ambient_chordal_learning_semantics
+      - robot_Jacobian_inverse_adaptation
+      - PD_learning_gains_limits_and_source
+      - desired_Q1_model_and_source_hashes
+  initial_joint_trajectory_npz:
+    identical_Q1_hash_required_for_method_comparison: true
+  sample_arrays_npz:
+    leading_rows: trial_count_times_200
+    records:
+      - Q_k_raw_DH_and_MuJoCo_FK_output
+      - ambient_command_proxy_and_next_ambient_target
+      - chordal_error_and_periodic_derivative
+      - proportional_and_derivative_learning_terms
+      - ambient_learning_signal_and_saturation
+      - joint_update_Q_k_plus_1_and_limit_clipping
+      - tracking_surface_deviation_and_inward_surface_distance_m
+      - geometric_contact_active
+  optimizer_state_arrays_npz: not_applicable
+  trial_metrics_csv:
+    one_row_per_trial: true
+  seed_summary_yaml:
+    learning_metrics: Tail10_AUC10_k50
+    riemannian_loss_and_gradient: not_applicable
+
+euclidean_adam_ilc_result_artifacts:
+  run_manifest_yaml:
+    records:
+      - paper_ambient_chordal_Euclidean_Adam_semantics
+      - robot_Jacobian_inverse_adaptation
+      - Adam_hyperparameters_limits_and_source
+      - desired_Q1_model_and_source_hashes
+  initial_joint_trajectory_npz:
+    identical_Q1_hash_required_for_method_comparison: true
+  sample_arrays_npz:
+    leading_rows: trial_count_times_200
+    records:
+      - Q_k_raw_DH_and_MuJoCo_FK_output
+      - ambient_chordal_error_and_Euclidean_gradient
+      - coordinatewise_first_second_and_bias_corrected_moments
+      - ambient_Adam_step_and_saturation
+      - joint_update_Q_k_plus_1_and_limit_clipping
+      - tracking_surface_deviation_and_inward_surface_distance_m
+      - geometric_contact_active
+  optimizer_state_arrays_npz:
+    leading_rows: trial_count
+    records:
+      - ambient_first_and_coordinatewise_second_moment_before_and_after_update
+      - bias_corrected_moments
+      - effective_ambient_Adam_step
+      - mapped_joint_update_and_Q_k_plus_1
+  trial_metrics_csv:
+    one_row_per_trial: true
+  seed_summary_yaml:
+    learning_metrics: Tail10_AUC10_k50
+    riemannian_loss_and_gradient: not_applicable
+
+trial_failure_policy:
+  preserve_manifest_and_completed_raw_data: true
+  failed_or_invalid_trial_enters_tail10: false
+  failed_or_invalid_trial_enters_AUC10: false
+  incomplete_seed_status: failed_or_incomplete
+  continue_after_geometry_failure: false
+  missing_metrics: NaN_or_null
+  analysis_time_exclusion_decisions: forbidden
+
+aggregation_policy:
+  trial_summary_source: exactly_200_knots_of_one_trial
+  seed_headline:
+    - tail10_tracking_rmse_m
+    - auc10_normalized_tracking_rmse
+    - k50
+    - tail10_surface_conformity_rmse_m
+    - run_max_implicit_constraint_residual
+    - tail10_geometric_contact_ratio
+    - final_geometric_contact_ratio
+    - minimum_geometric_contact_ratio
+    - final_paper_inward_surface_distance_mean_m
+    - final_paper_inward_surface_distance_p95_m
+    - final_paper_inward_surface_distance_max_m
+    - run_max_paper_inward_surface_distance_m
+    - final_loss_f_qk
+    - final_riemannian_gradient_norm
+    - final_trajectory_increment_error_rmse_m
+    - final_trajectory_second_difference_error_max_m
+    - maximum_trajectory_second_difference_error_m
+  metric_applicability:
+    tracking_surface_and_inward_distance: all_methods
+    final_loss_f_qk: [radam_ilc, radamw_ilc]
+    final_riemannian_gradient_norm: [radam_ilc, radamw_ilc]
+    PID_execution: single_sequential_closed_loop_evaluation_not_learning_observation
+rendering_policy:
+  initial_camera:
+    azimuth: 125.0
+    elevation: -30.0
+    distance: 0.40
+    lookat: [0.3689, 0.0681, 0.1098]
+  ilc_render_every_trials: 2
+  ilc_rendered_trials: [2, 4, 6, 8, 10]
+  ilc_comparison_traces: [1, 2, 4, 6, 8, 10]
+  pid_rendered_executions: [1]
+  pid_comparison_traces: [1]
+  desired_color: gray
+  desired_overlay_visible: false
+  radam_initial_Q1_color: gray
+  radam_checkpoint_first_color: blue
+  pid_initial_Q1_color: gray
+  pid_output_color: red
+  pd_ilc_initial_Q1_color: gray
+  pd_ilc_checkpoint_first_color: blue
+  euclidean_adam_ilc_initial_Q1_color: gray
+  euclidean_adam_ilc_checkpoint_first_color: blue
+  trace_source: raw_mujoco_mj_forward_pen_tip
+  live_pen_motion: kinematic_qpos_then_mj_forward
+  projection_for_trace: forbidden
+  display_normal_offset_m: 0.0008
+  display_offset_enters_saved_data_or_metrics: false
+  final_frame_exit_policy: wait_for_manual_viewer_close
+
+paper_run_ready_gate:
+  required_non_null:
+    - current_surface_geometry_and_pose
+    - DH_MJCF_and_mesh_hashes
+    - 200_knot_desired_trajectory_hash
+    - frozen_Q1_hash_for_each_initialization_case
+    - membership_and_retraction_tolerances
+    - optimizer_hyperparameters
+    - failure_and_aggregation_policy
+  prohibited_after_paper_run_starts:
+    - change_eta_beta_theta_or_epsilon
+    - change_desired_or_Q1
+    - change_ellipsoid_or_robot_geometry
+    - change_failure_exclusion_rules
+    - select_best_looking_trial

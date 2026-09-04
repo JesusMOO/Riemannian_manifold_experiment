@@ -1,0 +1,64 @@
+extends: controller.yaml
+
+simulation:
+  timestep: 0.004
+  headless: true
+
+render:
+  enabled: false
+
+trajectory:
+  num_points: 30
+
+tool:
+  use_placeholder_geometry: true
+  # PLACEHOLDER flange offset from the fifth-joint horn's tool_mount frame.
+  mount:
+    position_m: [0.0, 0.0, 0.0]
+    quaternion_wxyz: [1.0, 0.0, 0.0, 0.0]
+  # The STL files are authored in millimetres with their long axes along +Y.
+  # Each -90 degree X rotation maps +Y onto the tool frame's -Z axis.
+  geometry:
+    mesh_scale: [0.001, 0.001, 0.001]
+    pen:
+      # Shifted 25.4855 mm along -Z so the exposed distance from the
+      # pen-holder distal end (-65.5 mm) to the TCP is exactly 100 mm.
+      position_m: [-0.0059145, -0.0059145, -0.0254855]
+      quaternion_wxyz: [0.70710678, -0.70710678, 0.0, 0.0]
+      # The measured 8 g pen mass is defined on pen_visual in the robot MJCF.
+    holder:
+      position_m: [-0.0115000, -0.0116494, 0.0]
+      quaternion_wxyz: [0.70710678, -0.70710678, 0.0, 0.0]
+      # PLACEHOLDER material density — replace with the printed material value.
+      density_kg_m3: 650.0
+    # Pen-holder distal end z=-0.0655 m; TCP z=-0.1655 m.
+    tcp_position_m: [0.0, 0.0, -0.1655]
+    # Analytical contact sphere whose outer point coincides with the mesh tip.
+    pen_tip_radius_m: 0.001
+  contact:
+    friction: [0.7, 0.02, 0.001]
+    solref: [0.01, 1.0]
+
+surface:
+  # test_subject_body pose in the experiment/world frame.
+  pose:
+    position_m: [0.26, 0.0, 0.0]
+    quaternion_wxyz: [1.0, 0.0, 0.0, 0.0]
+  # Shared world frame of the analytical chart and ellipsoid collision geom.
+  # The STL is visual-only and contains its own authoring-space transform.
+  # With c=0.0522 m, the centre height 0.075 m leaves the lower ellipsoid pole
+  # 0.0228 m above the floor for the visible pedestal underneath.
+  chart_pose:
+    position_m: [0.35, 0.0648, 0.075]
+    quaternion_wxyz: [1.0, 0.0, 0.0, 0.0]
+  # PLACEHOLDER contact parameters for laptop smoke tests.
+  contact:
+    friction: [0.6, 0.01, 0.001]
+    solref: [0.01, 1.0]
+
+smoke:
+  surface_uv:
+    - [0.49, 0.0]
+    - [0.50, 0.0]
+    - [0.51, 0.0]
+  timestamps_s: [0.0, 0.08, 0.16]

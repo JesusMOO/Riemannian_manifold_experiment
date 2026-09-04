@@ -1,0 +1,88 @@
+extends: radam.yaml
+
+# Paper baseline adapted to the current joint-command MuJoCo FK plant.
+# The learning signal is the ambient R3 chordal tracking error required by the
+# supplement.  A damped robot position-Jacobian inverse is explicitly used to
+# map that ambient update to the five joint angles accepted by this plant.
+pd_ilc_experiment:
+  method: pd_ilc
+  mode: joint_configuration_fk_ambient_chordal_pd_ilc
+  method_variant: ambient_pd_signal_damped_jacobian_joint_update_v1
+  trial_count: 10
+  canonical_knot_count: 200
+  render_every_trials: 2
+  render_point_delay_s: 0.01
+  wait_for_final_viewer_close: true
+  raw_checkpoint_every_trials: 10
+  fk_backend_tolerance_m: 2.0e-9
+
+  learning_semantics:
+    within_trial_feedback: false
+    command_update_between_trials: true
+    learning_state_preserved_between_trials: true
+    learning_signal: ambient_executed_chordal_tracking_error
+    paper_update_space: ambient_xyz_R3
+    plant_command_space: five_joint_configuration_R5
+    robot_adaptation: damped_position_jacobian_inverse
+    update_timing: after_complete_200_knot_trial
+
+  learning_rule:
+    formula: >-
+      c_k_t=L_p*(y_des_t-y_k_t)+L_d*d_by_canonical_knot(y_des_t-y_k_t);
+      delta_q_k_t=J_pen(q_k_t)^dagger_damped*c_k_t;
+      q_k_plus_1_t=q_k_t+delta_q_k_t
+    derivative: periodic_central_difference_on_endpoint_duplicated_curve
+    canonical_step: 1.0
+    canonical_step_unit: knot_not_physical_second
+    learning_gain_p: 0.28
+    learning_gain_d: 0.04
+    maximum_ambient_update_m: 0.015
+    jacobian_damping: 1.0e-4
+    maximum_joint_update_rad: 0.12
+    endpoint_closure: true
+    joint_limit_policy: clip_and_record
+    gain_source: project_formal_parameters_not_numerically_specified_by_supplement
+
+  plant:
+    initial_command: frozen_Q1_shared_with_radam_and_pid
+    measured_output: raw_mujoco_mj_forward_pen_tip
+    analytical_jacobian: standard_DH_pen_position_jacobian
+    inverse_kinematics_inside_trial: false
+    output_projection: false
+    joint_manifold_retraction: false
+
+  evaluation:
+    tracking_source: raw_mujoco_mj_forward_pen_tip
+    paper_inward_surface_distance_m_source: raw_unprojected_fk_output
+    riemannian_loss_reported: false
+    riemannian_gradient_reported: false
+    geometric_contact_definition: abs_implicit_residual_le_1e_minus_10
+    geometric_contact_ratio_denominator: 200_canonical_knots
+    geometric_contact_ratio_requirement: measured_not_constrained
+
+  trajectory_overlay:
+    enabled: true
+    source_field: raw_mujoco_mj_forward_pen_tip
+    output_projection: forbidden
+    display_normal_offset_m: 0.0008
+    desired:
+      visible: false
+      color_name: gray
+      rgba: [0.45, 0.45, 0.45, 1.0]
+      line_width_px: 13.0
+    initial_Q1:
+      label: Initial Q1
+      color_name: gray
+      rgba: [0.45, 0.45, 0.45, 1.0]
+      line_width_px: 13.0
+    trial_palette:
+      - {color_name: blue,       rgba: [0.00, 0.45, 0.70, 1.0]}
+      - {color_name: sky_blue,   rgba: [0.34, 0.71, 0.91, 1.0]}
+      - {color_name: green,      rgba: [0.00, 0.62, 0.45, 1.0]}
+      - {color_name: yellow,     rgba: [0.94, 0.89, 0.26, 1.0]}
+      - {color_name: red,        rgba: [0.80, 0.10, 0.10, 1.0]}
+      - {color_name: orange,     rgba: [0.90, 0.62, 0.00, 1.0]}
+      - {color_name: purple,     rgba: [0.80, 0.48, 0.66, 1.0]}
+      - {color_name: vermillion, rgba: [0.84, 0.37, 0.00, 1.0]}
+    maximum_trial_line_width_px: 13.0
+    minimum_trial_line_width_px: 13.0

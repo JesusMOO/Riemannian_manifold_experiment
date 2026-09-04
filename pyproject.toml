@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "soarm101-mujoco"
+version = "0.1.0"
+description = "Standalone CPU-first MuJoCo drawing experiments for SO-ARM101."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = [
+  "numpy>=1.21",
+  "PyYAML>=5.4",
+  "mujoco>=3.4.0",
+  "matplotlib>=3.5",
+]
+
+[project.scripts]
+soarm101-radam = "soarm101_mujoco.experiments.radam.__main__:main"
+soarm101-euclidean-adam-ilc = "soarm101_mujoco.experiments.euclidean_adam_ilc.__main__:main"
+soarm101-pd-ilc = "soarm101_mujoco.experiments.pd_ilc.__main__:main"
+soarm101-pid = "soarm101_mujoco.experiments.pid.__main__:main"
+soarm101-trajectory-validation = "soarm101_mujoco.experiments.trajectory_validation.__main__:main"
+soarm101-run-all = "soarm101_mujoco.experiments.run_all:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+soarm101_mujoco = [
+  "assets/config/*.yaml",
+  "assets/config/*.csv",
+  "assets/models/scene/*.xml",
+  "assets/robot/mjcf/*.xml",
+  "assets/robot/meshes/*.stl",
+  "assets/robot/meshes/*.STL",
+]

@@ -1,0 +1,85 @@
+extends: radam.yaml
+
+# Paper baseline: one sequential closed-loop execution over the 200-knot path.
+# PID is not an across-trial learning method, so it is evaluated exactly once.
+# Its raw FK output is not retracted/projected; inward surface distance is an
+# observed evaluation and visualization result, not a loss or repair signal.
+pid_experiment:
+  method: pid
+  mode: single_sequential_closed_loop_fk_path_feedback_execution
+  method_variant: sequential_cartesian_pid_damped_jacobian_v2
+  execution_count: 1
+  canonical_knot_count: 200
+  render_every_trials: 1
+  render_point_delay_s: 0.01
+  wait_for_final_viewer_close: true
+  fk_backend_tolerance_m: 2.0e-9
+
+  learning_semantics:
+    path_feedback: true
+    online_measurement_per_knot: true
+    post_correction_measurement_per_knot: true
+    trial_domain_learning: false
+    controller_state_initialized_once: true
+    optimizer_state_present: false
+    execution_role: single_fixed_controller_evaluation
+
+  controller:
+    error_source: desired_xyz_minus_current_pre_feedback_mujoco_fk_xyz
+    update_space: cartesian_xyz_then_damped_position_jacobian_inverse
+    update_timing: sequentially_once_per_canonical_knot_within_single_execution
+    nominal_increment_rule: q_nominal_t_minus_q_nominal_t_minus_1
+    state_propagation: q_pre_t_equals_q_commanded_t_minus_1_plus_nominal_increment_t
+    first_pre_feedback_state: q_nominal_1
+    canonical_step: 1.0
+    canonical_step_unit: knot_not_physical_second
+    kp: 0.85
+    ki: 0.04
+    kd: 0.08
+    integral_state_limit_m_knot: 0.025
+    maximum_cartesian_correction_m: 0.025
+    jacobian_damping: 1.0e-4
+    maximum_joint_correction_rad: 0.20
+    anti_windup: integral_vector_norm_clamp
+    joint_limit_policy: clip_and_record
+    initialize_state_before_execution: true
+
+  plant:
+    nominal_feedforward: frozen_Q1_shared_with_radam
+    pre_feedback_measurement: raw_mujoco_mj_forward_pen_tip_at_q_pre_t
+    post_feedback_measurement: raw_mujoco_mj_forward_pen_tip_at_q_commanded_t
+    measurements_per_knot: 2
+    analytical_jacobian: standard_DH_pen_position_jacobian
+    inverse_kinematics_inside_execution: false
+    output_projection: false
+    joint_manifold_retraction: false
+
+  evaluation:
+    tracking_source: raw_mujoco_mj_forward_pen_tip_after_pid_joint_correction
+    paper_inward_surface_distance_m_source: raw_unprojected_fk_output
+    riemannian_loss_reported: false
+    riemannian_gradient_reported: false
+    geometric_contact_definition: abs_implicit_residual_le_1e_minus_10
+    geometric_contact_ratio_denominator: 200_canonical_knots
+    geometric_contact_ratio_requirement: measured_not_constrained
+
+  trajectory_overlay:
+    enabled: true
+    source_field: raw_mujoco_mj_forward_pen_tip_after_pid_joint_correction
+    output_projection: forbidden
+    display_normal_offset_m: 0.0008
+    desired:
+      visible: false
+      color_name: gray
+      rgba: [0.45, 0.45, 0.45, 1.0]
+      line_width_px: 13.0
+    initial_Q1:
+      label: Initial Q1
+      color_name: gray
+      rgba: [0.45, 0.45, 0.45, 1.0]
+      line_width_px: 13.0
+    output:
+      label: PID Output
+      color_name: red
+      rgba: [0.80, 0.10, 0.10, 1.0]
+      line_width_px: 13.0

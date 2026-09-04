@@ -1,0 +1,42 @@
+extends: dev.yaml
+
+# Engineering-only, no-optimizer validation of the complete drawing episode.
+# A position-only execution is intentionally labelled as a debug path.  The
+# same run always evaluates the stricter position+surface-normal IK separately.
+trajectory_validation:
+  protocol_label: development_no_algorithm_v1
+
+  heart:
+    formula: standard_parametric_heart
+    num_points: 200
+    radius: 0.55
+    center_uv: [0.0, 0.0]
+    cap_radius: 0.66
+    draw_duration_s: 20.0
+
+  phases:
+    approach_s: 2.0
+    landing_s: 1.0
+    lift_s: 1.0
+    pre_clearance_m: 0.030
+    near_clearance_m: 0.005
+    contact_offset_m: 0.0
+    sample_period_s: 0.05
+
+  staging:
+    duration_s: 3.0
+    sample_period_s: 0.05
+
+  acceptance:
+    closure_tolerance: 1.0e-12
+    minimum_position_only_ik_ratio: 1.0
+    minimum_position_normal_ik_ratio: 1.0
+    minimum_draw_contact_ratio: 0.80
+    maximum_draw_tcp_rmse_m: 0.003
+    maximum_solver_penetration_m: 0.001
+    maximum_sample_time_error_s: 0.0041
+
+# The full 200-point and four-phase preflight needs more iterations than the
+# three-point smoke profile.  Other local-IK settings remain shared.
+ik:
+  max_iterations: 500

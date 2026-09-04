@@ -1,0 +1,65 @@
+# Shared, non-profile-specific values. dev.yaml and paper.yaml extend this file.
+
+robot:
+  # Reused from single_arm.urdf.xacro: base_xyz="0 0.205 0.0074".
+  mount:
+    position_m: [0.0, 0.205, 0.0074]
+    quaternion_wxyz: [1.0, 0.0, 0.0, 0.0]
+  arm_joint_names:
+    - shoulder_pan
+    - shoulder_lift
+    - elbow_flex
+    - wrist_flex
+    - wrist_roll
+  controlled_joint_names:
+    - shoulder_pan
+    - shoulder_lift
+    - elbow_flex
+    - wrist_flex
+    - wrist_roll
+
+render:
+  camera:
+    azimuth: 125.0
+    elevation: -30.0
+    distance: 0.40
+    lookat: [0.3689, 0.0681, 0.1098]
+
+# test_subject.STL provides the complete visible workpiece and pedestal but is
+# excluded from collision.  Drawing contact uses an analytical ellipsoid with
+# semi-axis ratio 1:0.72:0.58, aligned exactly with surface.chart_pose.  The
+# values below are its physical semi-axes (180 x 129.6 x 104.4 mm full shell).
+surface:
+  type: analytical_ellipsoid_collision_with_stl_visual
+  mesh: test_subject.STL
+  visual_geometry:
+    geom_name: test_subject_visual
+    source: test_subject.STL
+    role: visualization_only
+    enters_collision_dynamics_or_metrics: false
+  collision_geometry:
+    geom_name: test_subject
+    type: analytical_ellipsoid
+    parameter_source: axes_m_and_chart_pose
+    role: exclusive_workpiece_collision_and_numeric_geometry
+    pedestal_collision_defined: false
+  axes_m: [0.090, 0.0648, 0.0522]
+
+control:
+  # Existing MJCF position actuators and their gains are used unchanged.
+  # PROVISIONAL executor timing; validate before paper experiments.
+  period_s: 0.008
+
+# PROVISIONAL local-IK numerical settings for foundation/smoke testing.
+ik:
+  max_iterations: 120
+  position_tolerance_m: 0.0008
+  normal_tolerance_rad: 0.08
+  damping: 0.002
+  step_scale: 0.5
+  max_step_rad: 0.08
+  normal_weight_m: 0.035
+
+trajectory:
+  normal_offset_m: 0.0
+  ink_min_spacing_m: 0.0002
