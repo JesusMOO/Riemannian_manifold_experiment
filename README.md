@@ -27,7 +27,7 @@ The experiments evaluate the following methods:
 - **Riemannian Adam-ILC:** adaptive trial-to-trial learning on an implicit joint manifold.
 - **Euclidean Adam-ILC:** Adam-style trial-to-trial updates in the ambient Euclidean joint space.
 - **PD-ILC:** proportional-derivative corrections learned across repeated trials.
-- **PID:** a single Cartesian PID correction of the frozen nominal trajectory, using the controller ported from `so_arm_drawing_ws`.
+- **PID:** a single Cartesian PID correction of the frozen nominal trajectory.
 
 The package includes analytical Denavit-Hartenberg forward kinematics, MuJoCo forward-kinematics consistency checks, experiment logging, per-run summaries, and comparison plots.
 
@@ -90,41 +90,6 @@ python run_all_experiments.py heart
 ```
 
 The comparison runs 10 trials for each ILC method, renders every second trial, and runs PID once. After all four methods complete, it automatically exports tracking RMSE and maximum gouge depth plots in metres.
-
-### PID controller
-
-The PID control implementation is ported from
-`/home/spenta/so_arm_drawing_ws/src/soarm101_mujoco/soarm101_mujoco/control/cartesian_pid.py`.
-Its origin and SHA-256 are recorded in `pid.yaml` and each new PID run manifest.
-It measures all 200 nominal pen-tip positions from the frozen initial joint
-trajectory `Q1`, computes `error[t] = desired[t] - FK(Q1[t])`, and applies each
-PID correction to `Q1[t]` using its damped position Jacobian inverse. Integral
-and previous-error states carry across points and reset at the start of each
-execution. Corrected joint positions do not carry into the next point.
-
-| Behavior | Previous sequential PID | Current frozen-nominal PID |
-| --- | --- | --- |
-| Joint configuration before correction | Previous corrected command plus the nominal joint increment | The current point of frozen `Q1` |
-| Error and Jacobian evaluated at | The propagated pre-feedback configuration | The nominal configuration |
-| Correction at one point affects later joint-state bases | Yes | No; only the PID integral and previous-error states carry across points |
-| Gains | `Kp=0.85`, `Ki=0.04`, `Kd=0.08` | Same gains and correction limits as the source controller |
-
-The source project defaults to 140 repeated fixed-controller evaluations. This
-project keeps **one execution**, a horizontal PID plot baseline, RMSE and maximum
-gouge in **m**, and CSVs without P95 columns. The source project's deformation
-metric is not imported; all four methods retain this project's common distance
-definition. Both PID versions use kinematic FK evaluation without output
-projection or manifold retraction.
-
-New PID `sample_arrays.npz` files store `measured_nominal_mujoco_fk_xyz_m` and
-the corrected `mujoco_fk_output_xyz_m`. Sequential-state and online-replay fields
-are replaced by the nominal measurement. `joint_correction_rad` follows the
-source controller: it is the correction after norm limiting and before final
-joint-limit clipping; `commanded_joint_position_rad` is the clipped command.
-New CSV measurement counts are `nominal_measurement_count` and
-`output_measurement_count`. Existing result directories retain their original
-PID algorithm and schemas; use the new experiment's manifest to identify its
-controller version.
 
 ## Outputs
 
