@@ -4,7 +4,7 @@
 
 ### Trajectory-tracking experiments for the SO-ARM101 robot in MuJoCo
 
-Compare Riemannian Adam-ILC, Euclidean Adam-ILC, PD-ILC, and PID on drawing tasks constrained to an ellipsoidal surface.
+Compare Riemannian Adam-ILC, Euclidean Adam-ILC, PD-ILC, and PID on tracking trajectories defined on an ellipsoidal surface.
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![MuJoCo](https://img.shields.io/badge/MuJoCo-3.4%2B-00A6D6)](https://mujoco.org/)
@@ -51,12 +51,6 @@ python -m pip install -e .
 py -m pip install -e .
 ```
 
-On a headless system, disable periodic rendering and automatically close the final viewer:
-
-```bash
---render-every 0 --auto-close-final-viewer
-```
-
 ## Quick Start
 
 Start with a short Riemannian Adam-ILC smoke test:
@@ -99,41 +93,20 @@ Results are written to `results/` by default:
 | --- | --- |
 | `sample_arrays.npz` | Per-trajectory-point data |
 | `optimizer_state_arrays.npz` | Optimizer state for applicable methods |
-| `trial_metrics.csv` | Metrics for each trial; distance fields use metres and P95 columns are omitted |
+| `trial_metrics.csv` | Per-trial metrics; distance fields use metres |
 | `seed_summary.yaml` | Summary for each random seed |
 | `comparison_summary.csv` | Aggregated four-method comparison |
-| `comparison_tracking_rmse.png` | Per-trial tracking RMSE (m), comparing all four methods |
-| `comparison_gouge.png` | Per-trial maximum gouge depth (m), comparing all four methods |
+| `comparison_tracking_rmse.png` | `tracking_rmse_m`: 3D tracking RMSE over the 200 points in each trial |
+| `comparison_gouge.png` | `paper_inward_surface_distance_max_m`: maximum inward surface distance over the 200 points in each trial |
 
-The two comparison figures and `comparison_summary.csv` are saved in
-`results/four_experiments_<timestamp>/unit_experiment_<timestamp>/`.
-Both plots connect the recorded ILC trial values without smoothing. PID is shown
-as a horizontal dashed line labelled **PID (single execution baseline)**, using
-its single recorded execution. The horizontal axis denotes ILC trials.
+The comparison figures and summary are saved in
+`results/four_experiments_<timestamp>/unit_experiment_<timestamp>/`. The plots
+connect the recorded ILC trial values without smoothing and show the single PID
+execution as a horizontal dashed baseline.
 
-The plotted fields are read directly from each method's `trial_metrics.csv`:
-
-| Plot | CSV field | Statistic over the 200 points in each trial |
-| --- | --- | --- |
-| RMSE | `tracking_rmse_m` | Square root of the mean squared 3D distance from the desired trajectory |
-| Gouge | `paper_inward_surface_distance_max_m` | Maximum inward surface distance within that trial |
-
-Gouge uses the existing first-order inward distance
-`max(0, -h(p) / ||grad h(p)||)` of the raw FK pen-tip output, where `h = 0`
-defines the ellipsoid and `h < 0` is inside. It is a geometric approximation of
-penetration depth, not measured material deformation. A value of zero means no
-inward penetration; the original values are preserved. Each trial has its own
-maximum; the gouge curve is neither a running maximum nor a final-trial-only
-statistic. Both vertical axes use **m**, with no conversion to mm or percentages.
-
-For all four methods, `trial_metrics.csv` retains the mean and maximum inward
-distances but omits `tracking_p95_m`, `surface_conformity_p95_m`, and
-`paper_inward_surface_distance_p95_m`. Seed summaries also omit the derived P95
-entry. Per-point arrays in `sample_arrays.npz` are retained.
-Contact-ratio and normalized-convergence plots are no longer exported;
-re-exporting a batch removes those obsolete comparison images and the old mean
-inward-distance image. Other recorded diagnostics remain available in the CSV
-and seed summaries.
+Gouge is the maximum first-order inward surface distance among the 200 raw-FK
+pen-tip points in each trial, measured in metres. It is a geometric approximation
+of penetration depth rather than measured material deformation.
 
 ## Project Structure
 
