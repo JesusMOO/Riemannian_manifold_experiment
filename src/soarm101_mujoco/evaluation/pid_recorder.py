@@ -16,9 +16,7 @@ PID_SAMPLE_ARRAY_KEYS = (
     "desired_chart_uv",
     "desired_surface_xyz_m",
     "nominal_joint_position_rad",
-    "nominal_joint_increment_rad",
-    "pre_feedback_joint_position_rad",
-    "measured_pre_feedback_mujoco_fk_xyz_m",
+    "measured_nominal_mujoco_fk_xyz_m",
     "feedback_error_xyz_m",
     "proportional_term_xyz_m",
     "integral_state_xyz_m_knot",
@@ -31,12 +29,9 @@ PID_SAMPLE_ARRAY_KEYS = (
     "joint_correction_rad",
     "joint_correction_saturated",
     "commanded_joint_position_rad",
-    "measured_post_feedback_mujoco_fk_xyz_m",
-    "pre_feedback_joint_limit_clipped",
     "joint_limit_clipped",
     "analytical_fk_output_xyz_m",
     "mujoco_fk_output_xyz_m",
-    "online_measurement_replay_difference_m",
     "fk_backend_difference_m",
     "tracking_error_xyz_m",
     "tracking_error_norm_m",
@@ -60,27 +55,22 @@ PID_TRIAL_COLUMNS = (
     "sample_count",
     "trial_domain_learning_enabled",
     "pid_state_initialized_before_execution",
-    "pre_feedback_measurement_count",
-    "post_feedback_measurement_count",
+    "nominal_measurement_count",
+    "output_measurement_count",
     "prefeedback_tracking_rmse_m",
     "tracking_rmse_m",
     "tracking_mae_m",
-    "tracking_p95_m",
     "tracking_max_m",
     "surface_conformity_rmse_m",
-    "surface_conformity_p95_m",
     "surface_conformity_max_m",
     "implicit_constraint_residual_mean_abs",
     "implicit_constraint_residual_max_abs",
     "manifold_membership_ratio",
     "geometric_contact_ratio",
     "paper_inward_surface_distance_mean_m",
-    "paper_inward_surface_distance_p95_m",
     "paper_inward_surface_distance_max_m",
     "minimum_joint_limit_margin_rad",
-    "pre_feedback_joint_limit_clipping_ratio",
     "joint_limit_clipping_ratio",
-    "maximum_online_measurement_replay_difference_m",
     "maximum_fk_backend_difference_m",
     "mean_feedback_correction_m",
     "maximum_feedback_correction_m",
@@ -254,9 +244,7 @@ class PIDRunRecorder:
             "desired_chart_uv": (count, 2),
             "desired_surface_xyz_m": (count, 3),
             "nominal_joint_position_rad": (count, 5),
-            "nominal_joint_increment_rad": (count, 5),
-            "pre_feedback_joint_position_rad": (count, 5),
-            "measured_pre_feedback_mujoco_fk_xyz_m": (count, 3),
+            "measured_nominal_mujoco_fk_xyz_m": (count, 3),
             "feedback_error_xyz_m": (count, 3),
             "proportional_term_xyz_m": (count, 3),
             "integral_state_xyz_m_knot": (count, 3),
@@ -267,7 +255,6 @@ class PIDRunRecorder:
             "feedback_correction_xyz_m": (count, 3),
             "joint_correction_rad": (count, 5),
             "commanded_joint_position_rad": (count, 5),
-            "measured_post_feedback_mujoco_fk_xyz_m": (count, 3),
             "analytical_fk_output_xyz_m": (count, 3),
             "mujoco_fk_output_xyz_m": (count, 3),
             "tracking_error_xyz_m": (count, 3),
@@ -278,42 +265,25 @@ class PIDRunRecorder:
         if not np.allclose(
             converted["feedback_error_xyz_m"],
             converted["desired_surface_xyz_m"]
-            - converted["measured_pre_feedback_mujoco_fk_xyz_m"],
+            - converted["measured_nominal_mujoco_fk_xyz_m"],
             rtol=0.0,
             atol=1.0e-12,
         ):
-            raise ValueError("PID feedback error must use the online pre-feedback output")
-        if not np.allclose(
-            converted["mujoco_fk_output_xyz_m"],
-            converted["measured_post_feedback_mujoco_fk_xyz_m"],
-            rtol=0.0,
-            atol=2.0e-9,
-        ):
-            raise ValueError("PID saved output must reproduce its online measurement")
-        nominal = converted["nominal_joint_position_rad"]
-        expected_increment = np.zeros_like(nominal)
-        expected_increment[1:] = nominal[1:] - nominal[:-1]
-        if not np.allclose(
-            converted["nominal_joint_increment_rad"],
-            expected_increment,
-            rtol=0.0,
-            atol=1.0e-12,
-        ):
-            raise ValueError("PID nominal joint increments are inconsistent")
+            raise ValueError("PID feedback error must use the frozen nominal output")
         unclipped = ~np.asarray(
-            converted["pre_feedback_joint_limit_clipped"], dtype=bool
+            converted["joint_limit_clipped"], dtype=bool
         )
-        propagated = (
-            converted["commanded_joint_position_rad"][:-1]
-            + converted["nominal_joint_increment_rad"][1:]
+        corrected = (
+            converted["nominal_joint_position_rad"]
+            + converted["joint_correction_rad"]
         )
         if not np.allclose(
-            converted["pre_feedback_joint_position_rad"][1:][unclipped[1:]],
-            propagated[unclipped[1:]],
+            converted["commanded_joint_position_rad"][unclipped],
+            corrected[unclipped],
             rtol=0.0,
             atol=1.0e-12,
         ):
-            raise ValueError("PID corrected joint state was not propagated knot to knot")
+            raise ValueError("PID correction must be applied to frozen Q1 at each knot")
         if not np.array_equal(
             np.asarray(converted["geometric_contact_active"], dtype=bool),
             np.asarray(converted["output_is_on_manifold"], dtype=bool),
@@ -370,10 +340,10 @@ class PIDRunRecorder:
                     raise ValueError(f"{key} must be finite")
             if int(row["sample_count"]) != 200:
                 raise ValueError("a completed PID execution requires 200 knots")
-            if int(row["pre_feedback_measurement_count"]) != 200:
-                raise ValueError("PID requires one pre-feedback measurement per knot")
-            if int(row["post_feedback_measurement_count"]) != 200:
-                raise ValueError("PID requires one post-feedback measurement per knot")
+            if int(row["nominal_measurement_count"]) != 200:
+                raise ValueError("PID requires one nominal FK measurement per knot")
+            if int(row["output_measurement_count"]) != 200:
+                raise ValueError("PID requires one corrected FK measurement per knot")
             if bool(row["trial_domain_learning_enabled"]):
                 raise ValueError("PID must not perform trial-domain learning")
             if not bool(row["pid_state_initialized_before_execution"]):
@@ -443,7 +413,7 @@ def aggregate_pid_seed(
         "initialization_case": ordered[0]["initialization_case"],
         "seed": int(ordered[0]["seed"]),
         "method_semantics": (
-            "single_sequential_closed_loop_path_execution_"
+            "single_frozen_nominal_cartesian_pid_path_execution_"
             "no_trial_domain_learning"
         ),
         "seed_status": "complete" if complete else "failed_or_incomplete",
@@ -490,9 +460,6 @@ def aggregate_pid_seed(
             ),
             "final_paper_inward_surface_distance_mean_m": float(
                 values("paper_inward_surface_distance_mean_m")[-1]
-            ),
-            "final_paper_inward_surface_distance_p95_m": float(
-                values("paper_inward_surface_distance_p95_m")[-1]
             ),
             "final_paper_inward_surface_distance_max_m": float(
                 values("paper_inward_surface_distance_max_m")[-1]

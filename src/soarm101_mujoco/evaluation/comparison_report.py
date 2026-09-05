@@ -1,4 +1,4 @@
-"""Generate a compact visual report for one four-experiment batch."""
+"""Export tracking RMSE and maximum gouge depth in metres for four methods."""
 
 from __future__ import annotations
 
@@ -44,6 +44,7 @@ SUMMARY_FIELDS = (
     "final_contact_ratio",
     "minimum_contact_ratio",
     "final_inward_surface_distance_mean_m",
+    "final_inward_surface_distance_max_m",
     "maximum_inward_surface_distance_max_m",
     "total_trial_wall_time_s",
     "trial_metrics_csv",
@@ -163,6 +164,7 @@ def _summary_row(
         "final_contact_ratio": contact[-1],
         "minimum_contact_ratio": min(contact),
         "final_inward_surface_distance_mean_m": inward_distance_mean[-1],
+        "final_inward_surface_distance_max_m": inward_distance_max[-1],
         "maximum_inward_surface_distance_max_m": max(inward_distance_max),
         "total_trial_wall_time_s": sum(wall_time),
         "trial_metrics_csv": str(source),
@@ -174,7 +176,7 @@ def _prepare_axes(title: str, ylabel: str):
     figure.patch.set_facecolor("#F7F8FA")
     axes.set_facecolor("#FFFFFF")
     axes.set_title(title, fontsize=16, fontweight="bold", pad=14)
-    axes.set_xlabel("ILC trial / PID execution", fontsize=11)
+    axes.set_xlabel("ILC trial", fontsize=11)
     axes.set_ylabel(ylabel, fontsize=11)
     axes.grid(True, color="#DDE2E7", linewidth=0.8, alpha=0.8)
     axes.spines[["top", "right"]].set_visible(False)
@@ -186,45 +188,24 @@ def _save_metric_plot(
     datasets: Mapping[str, Sequence[Mapping[str, str]]],
     *,
     field: str,
-    scale: float,
     title: str,
     ylabel: str,
 ) -> None:
     figure, axes = _prepare_axes(title, ylabel)
     for method in COMPARISON_METHODS:
         trials, values = _series(datasets[method.method], field)
-        axes.plot(
-            trials,
-            [value * scale for value in values],
-            label=method.label,
-            color=method.color,
-            linewidth=2.2,
-            marker="o" if len(trials) == 1 else None,
-            markersize=6.0,
-        )
-    axes.legend(frameon=False, ncol=2, fontsize=9)
-    figure.savefig(destination, dpi=180, facecolor=figure.get_facecolor())
-    plt.close(figure)
-
-
-def _save_convergence_plot(
-    destination: Path,
-    datasets: Mapping[str, Sequence[Mapping[str, str]]],
-) -> None:
-    figure, axes = _prepare_axes(
-        "Normalized Tracking Error Convergence",
-        "Tracking RMSE relative to first trial/execution (%)",
-    )
-    axes.axhline(100.0, color="#9AA1A9", linewidth=1.0, linestyle="--")
-    for method in COMPARISON_METHODS:
-        trials, values = _series(datasets[method.method], "tracking_rmse_m")
-        if not values:
+        if method.method == "pid" and len(values) == 1:
+            axes.axhline(
+                values[0],
+                label="PID (single execution baseline)",
+                color=method.color,
+                linewidth=2.2,
+                linestyle="--",
+            )
             continue
-        baseline = values[0]
-        normalized = [0.0 if baseline == 0.0 else 100.0 * x / baseline for x in values]
         axes.plot(
             trials,
-            normalized,
+            values,
             label=method.label,
             color=method.color,
             linewidth=2.2,
@@ -239,7 +220,7 @@ def _save_convergence_plot(
 def generate_comparison_report(
     batch_directory: Path, *, experiment_timestamp: str
 ) -> dict[str, Path]:
-    """Create one timestamped report directory beside the algorithm runs."""
+    """Create a summary and two per-trial plots; both distance axes use metres."""
     batch_directory = Path(batch_directory).expanduser().resolve()
     if not batch_directory.is_dir():
         raise FileNotFoundError(f"batch directory does not exist: {batch_directory}")
@@ -268,11 +249,7 @@ def generate_comparison_report(
     outputs = {
         "summary": report_directory / "comparison_summary.csv",
         "tracking_rmse": report_directory / "comparison_tracking_rmse.png",
-        "inward_surface_distance": (
-            report_directory / "comparison_inward_surface_distance.png"
-        ),
-        "contact_ratio": report_directory / "comparison_contact_ratio.png",
-        "convergence": report_directory / "comparison_convergence.png",
+        "gouge": report_directory / "comparison_gouge.png",
     }
     with outputs["summary"].open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, fieldnames=SUMMARY_FIELDS)
@@ -284,25 +261,21 @@ def generate_comparison_report(
         outputs["tracking_rmse"],
         datasets,
         field="tracking_rmse_m",
-        scale=1000.0,
         title="Tracking RMSE" + title_suffix,
-        ylabel="Tracking RMSE (mm)",
+        ylabel="Tracking RMSE (m)",
     )
     _save_metric_plot(
-        outputs["inward_surface_distance"],
+        outputs["gouge"],
         datasets,
-        field="paper_inward_surface_distance_mean_m",
-        scale=1000.0,
-        title="Mean Inward Surface Distance" + title_suffix,
-        ylabel="Mean inward surface distance (mm)",
+        field="paper_inward_surface_distance_max_m",
+        title="Maximum Gouge Depth" + title_suffix,
+        ylabel="Maximum gouge depth (m)",
     )
-    _save_metric_plot(
-        outputs["contact_ratio"],
-        datasets,
-        field="geometric_contact_ratio",
-        scale=100.0,
-        title="Geometric Contact Ratio" + title_suffix,
-        ylabel="Contact ratio (%)",
-    )
-    _save_convergence_plot(outputs["convergence"], datasets)
+    # Re-exporting an older batch should leave only the current comparison plots.
+    for obsolete in (
+        "comparison_inward_surface_distance.png",
+        "comparison_contact_ratio.png",
+        "comparison_convergence.png",
+    ):
+        (report_directory / obsolete).unlink(missing_ok=True)
     return outputs

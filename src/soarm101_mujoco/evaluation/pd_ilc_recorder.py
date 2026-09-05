@@ -56,17 +56,14 @@ PD_ILC_TRIAL_COLUMNS = (
     "command_update_between_trials",
     "tracking_rmse_m",
     "tracking_mae_m",
-    "tracking_p95_m",
     "tracking_max_m",
     "surface_conformity_rmse_m",
-    "surface_conformity_p95_m",
     "surface_conformity_max_m",
     "implicit_constraint_residual_mean_abs",
     "implicit_constraint_residual_max_abs",
     "manifold_membership_ratio",
     "geometric_contact_ratio",
     "paper_inward_surface_distance_mean_m",
-    "paper_inward_surface_distance_p95_m",
     "paper_inward_surface_distance_max_m",
     "minimum_input_joint_limit_margin_rad",
     "minimum_next_joint_limit_margin_rad",
@@ -426,9 +423,6 @@ def aggregate_pd_ilc_seed(
             ),
             "final_paper_inward_surface_distance_mean_m": float(
                 values("paper_inward_surface_distance_mean_m")[-1]
-            ),
-            "final_paper_inward_surface_distance_p95_m": float(
-                values("paper_inward_surface_distance_p95_m")[-1]
             ),
             "final_paper_inward_surface_distance_max_m": float(
                 values("paper_inward_surface_distance_max_m")[-1]

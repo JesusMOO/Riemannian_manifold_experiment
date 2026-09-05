@@ -1,4 +1,4 @@
-"""Execute the sequential PID baseline on the shared kinematic MuJoCo plant."""
+"""Execute frozen-nominal PID once on the shared kinematic MuJoCo plant."""
 
 from __future__ import annotations
 
@@ -43,7 +43,6 @@ from ..radam.runner import (
     _desired_surface,
     _display_points,
     _initial_arrays,
-    _mujoco_joint_addresses,
     _open_initial_trajectory_viewer,
     _render_joint_trajectory,
     _sha256_arrays,
@@ -125,12 +124,8 @@ def _pid_sample_arrays(
         "desired_chart_uv": desired_uv.copy(),
         "desired_surface_xyz_m": desired_xyz.copy(),
         "nominal_joint_position_rad": result.nominal_joint_positions_rad.copy(),
-        "nominal_joint_increment_rad": result.nominal_joint_increment_rad.copy(),
-        "pre_feedback_joint_position_rad": (
-            result.pre_feedback_joint_positions_rad.copy()
-        ),
-        "measured_pre_feedback_mujoco_fk_xyz_m": (
-            result.measured_pre_feedback_output_xyz_m.copy()
+        "measured_nominal_mujoco_fk_xyz_m": (
+            result.measured_nominal_output_xyz_m.copy()
         ),
         "feedback_error_xyz_m": result.feedback_error_xyz_m.copy(),
         "proportional_term_xyz_m": result.proportional_term_xyz_m.copy(),
@@ -146,18 +141,9 @@ def _pid_sample_arrays(
         "joint_correction_rad": result.joint_correction_rad.copy(),
         "joint_correction_saturated": result.joint_correction_saturated.copy(),
         "commanded_joint_position_rad": result.commanded_joint_positions_rad.copy(),
-        "measured_post_feedback_mujoco_fk_xyz_m": (
-            result.measured_post_feedback_output_xyz_m.copy()
-        ),
-        "pre_feedback_joint_limit_clipped": (
-            result.pre_feedback_joint_limit_clipped.copy()
-        ),
         "joint_limit_clipped": result.joint_limit_clipped.copy(),
         "analytical_fk_output_xyz_m": analytical_output.copy(),
         "mujoco_fk_output_xyz_m": mujoco_output.copy(),
-        "online_measurement_replay_difference_m": np.linalg.norm(
-            result.measured_post_feedback_output_xyz_m - mujoco_output, axis=1
-        ),
         "fk_backend_difference_m": np.linalg.norm(
             analytical_output - mujoco_output, axis=1
         ),
@@ -211,35 +197,24 @@ def _pid_trial_metrics(
         "sample_count": 200,
         "trial_domain_learning_enabled": False,
         "pid_state_initialized_before_execution": True,
-        "pre_feedback_measurement_count": 200,
-        "post_feedback_measurement_count": 200,
+        "nominal_measurement_count": 200,
+        "output_measurement_count": 200,
         "prefeedback_tracking_rmse_m": _stats(
             np.linalg.norm(result.feedback_error_xyz_m, axis=1)
         )["rmse"],
         "tracking_rmse_m": tracking["rmse"],
         "tracking_mae_m": tracking["mae"],
-        "tracking_p95_m": tracking["p95"],
         "tracking_max_m": tracking["max"],
         "surface_conformity_rmse_m": conformity["rmse"],
-        "surface_conformity_p95_m": conformity["p95"],
         "surface_conformity_max_m": conformity["max"],
         "implicit_constraint_residual_mean_abs": float(np.mean(residual)),
         "implicit_constraint_residual_max_abs": float(np.max(residual)),
         "manifold_membership_ratio": geometric_contact_ratio,
         "geometric_contact_ratio": geometric_contact_ratio,
         "paper_inward_surface_distance_mean_m": float(np.mean(inward_distance)),
-        "paper_inward_surface_distance_p95_m": float(
-            np.quantile(inward_distance, 0.95)
-        ),
         "paper_inward_surface_distance_max_m": float(np.max(inward_distance)),
         "minimum_joint_limit_margin_rad": float(np.min(limit_margin)),
-        "pre_feedback_joint_limit_clipping_ratio": float(
-            np.mean(result.pre_feedback_joint_limit_clipped)
-        ),
         "joint_limit_clipping_ratio": float(np.mean(result.joint_limit_clipped)),
-        "maximum_online_measurement_replay_difference_m": float(
-            np.max(sample["online_measurement_replay_difference_m"])
-        ),
         "maximum_fk_backend_difference_m": float(
             np.max(sample["fk_backend_difference_m"])
         ),
@@ -288,7 +263,7 @@ def _manifest(
         "failure_reason": None,
         "paper_run_readiness": contract["paper_run_readiness"],
         "experiment_semantics": (
-            "single_sequential_closed_loop_pid_path_execution_"
+            "single_frozen_nominal_cartesian_pid_path_execution_"
             "no_trial_domain_learning_kinematic_fk"
         ),
         "formal_trial_ik_call_count": 0,
@@ -296,11 +271,13 @@ def _manifest(
         "execution_count_requested": _EXECUTION_COUNT,
         "trial_domain_learning_enabled": False,
         "controller_state_initialized_before_execution": True,
-        "pre_feedback_measurement_count": 200,
-        "post_feedback_measurement_count": 200,
-        "feedback_state_propagation": (
-            "previous_command_plus_current_nominal_joint_increment"
-        ),
+        "nominal_measurement_count": 200,
+        "output_measurement_count": 200,
+        "method_variant": settings["method_variant"],
+        "controller_source": dict(settings["controller_source"]),
+        "feedback_joint_base": "frozen_Q1_at_each_knot",
+        "corrected_joint_state_propagated": False,
+        "pid_memory_within_execution": "integral_state_and_previous_nominal_error",
         "experiment_scope": "deterministic_kinematic_fk_only",
         "canonical_controller_clock": "knot_index_not_physical_seconds",
         "output_projection_enabled": False,
@@ -364,7 +341,7 @@ def run_pid_experiment(
     keep_final_viewer_open: bool | None = None,
     progress_callback: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
-    """Run one fixed PID path-feedback execution with the shared desired and Q1."""
+    """Run one PID correction of frozen Q1 using the shared desired trajectory."""
     config = deepcopy(dict(config))
     settings = config.get("pid_experiment")
     if not isinstance(settings, Mapping):
@@ -376,8 +353,8 @@ def run_pid_experiment(
         raise ValueError("pid_experiment requires learning_semantics mapping")
     if bool(semantics.get("trial_domain_learning")):
         raise ValueError("PID must not perform trial-domain learning")
-    if not bool(semantics.get("online_measurement_per_knot")):
-        raise ValueError("PID requires an online pre-feedback measurement per knot")
+    if not bool(semantics.get("nominal_measurement_per_knot")):
+        raise ValueError("PID requires a frozen-nominal FK measurement per knot")
     if not bool(semantics.get("post_correction_measurement_per_knot")):
         raise ValueError("PID requires a post-feedback measurement per knot")
     execution_count = int(settings.get("execution_count", 0))
@@ -434,19 +411,6 @@ def run_pid_experiment(
         initial_joint = build_initial_joint_trajectory(
             config, headless, initial_surface, manifold
         )
-        joint_addresses = _mujoco_joint_addresses(headless)
-
-        def evaluate_current_output(configuration: np.ndarray) -> np.ndarray:
-            joints = np.asarray(configuration, dtype=float)
-            if joints.shape != (5,) or not np.all(np.isfinite(joints)):
-                raise ValueError(
-                    "online PID joint command must have finite shape (5,)"
-                )
-            headless.data.qpos[joint_addresses] = joints
-            headless.data.qvel[:] = 0.0
-            mujoco.mj_forward(headless.model, headless.data)
-            return headless.tcp.get_tcp_position(headless.data).copy()
-
         frozen_q1 = initial_joint.joint_positions_rad.copy()
         run_id = f"pid_{initial_surface.case_id}_seed{int(seed):02d}"
         recorder = PIDRunRecorder(
@@ -524,8 +488,9 @@ def run_pid_experiment(
         for trial_index in range(1, execution_count + 1):
             trial_start = time.perf_counter()
             try:
+                nominal_mujoco = evaluate_raw_mujoco_fk(headless, frozen_q1)
                 result = controller.execute(
-                    frozen_q1, desired_xyz, evaluate_current_output
+                    frozen_q1, desired_xyz, nominal_mujoco
                 )
                 analytical_output = kinematics.positions(
                     result.commanded_joint_positions_rad
@@ -533,14 +498,6 @@ def run_pid_experiment(
                 mujoco_output = evaluate_raw_mujoco_fk(
                     headless, result.commanded_joint_positions_rad
                 )
-                online_replay_difference = np.linalg.norm(
-                    result.measured_post_feedback_output_xyz_m - mujoco_output,
-                    axis=1,
-                )
-                if np.max(online_replay_difference) > backend_tolerance:
-                    raise RuntimeError(
-                        "online PID measurements are inconsistent with MuJoCo replay"
-                    )
                 backend_difference = np.linalg.norm(
                     analytical_output - mujoco_output, axis=1
                 )

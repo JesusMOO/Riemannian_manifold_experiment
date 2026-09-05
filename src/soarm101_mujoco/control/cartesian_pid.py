@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable
 
 import numpy as np
 
@@ -29,9 +28,7 @@ class CartesianPIDTrajectoryResult:
     """One complete 200-knot within-trajectory PID execution command."""
 
     nominal_joint_positions_rad: np.ndarray
-    nominal_joint_increment_rad: np.ndarray
-    pre_feedback_joint_positions_rad: np.ndarray
-    measured_pre_feedback_output_xyz_m: np.ndarray
+    measured_nominal_output_xyz_m: np.ndarray
     feedback_error_xyz_m: np.ndarray
     proportional_term_xyz_m: np.ndarray
     integral_state_xyz_m_knot: np.ndarray
@@ -44,8 +41,6 @@ class CartesianPIDTrajectoryResult:
     joint_correction_rad: np.ndarray
     joint_correction_saturated: np.ndarray
     commanded_joint_positions_rad: np.ndarray
-    measured_post_feedback_output_xyz_m: np.ndarray
-    pre_feedback_joint_limit_clipped: np.ndarray
     joint_limit_clipped: np.ndarray
 
 
@@ -53,8 +48,8 @@ class ResolvedRateCartesianPID:
     """PID in pen-tip XYZ with a damped-Jacobian joint correction.
 
     The canonical knot index is the discrete controller clock.  This is a
-    kinematic path-feedback baseline rather than an actuator-time controller.
-    It is executed once and has no trial-domain learning state.
+    kinematic, within-trajectory feedback baseline; it is not an actuator-time
+    PID and it has no state that is preserved between trials.
     """
 
     def __init__(
@@ -104,31 +99,23 @@ class ResolvedRateCartesianPID:
         self,
         nominal_joint_positions_rad,
         desired_output_xyz_m,
-        output_evaluator: Callable[[np.ndarray], np.ndarray],
+        measured_nominal_output_xyz_m,
     ) -> CartesianPIDTrajectoryResult:
-        """Execute one sequential path-feedback pass with zeroed PID state.
-
-        ``output_evaluator`` is called before and after the feedback correction
-        at every canonical knot.  The corrected joint state is propagated to
-        the next knot together with the next nominal joint increment.  This is
-        one within-trajectory closed-loop execution, not trial-domain ILC.
-        """
+        """Create one trial command; controller state starts from zero."""
         nominal = _finite_trajectory(
             nominal_joint_positions_rad, (200, 5), "nominal_joint_positions_rad"
         )
         desired = _finite_trajectory(
             desired_output_xyz_m, (200, 3), "desired_output_xyz_m"
         )
-        if not callable(output_evaluator):
-            raise TypeError("output_evaluator must be callable")
-
-        nominal_increment = np.zeros_like(nominal)
-        nominal_increment[1:] = nominal[1:] - nominal[:-1]
-        pre_feedback = np.empty((200, 5), dtype=float)
-        measured_pre_feedback = np.empty((200, 3), dtype=float)
-        measured_post_feedback = np.empty((200, 3), dtype=float)
-        error = np.empty((200, 3), dtype=float)
-        proportional = np.empty((200, 3), dtype=float)
+        measured = _finite_trajectory(
+            measured_nominal_output_xyz_m,
+            (200, 3),
+            "measured_nominal_output_xyz_m",
+        )
+        jacobians = self.kinematics.position_jacobians(nominal)
+        error = desired - measured
+        proportional = self.kp * error
         integral_state = np.empty((200, 3), dtype=float)
         integral_term = np.empty((200, 3), dtype=float)
         derivative_state = np.empty((200, 3), dtype=float)
@@ -139,7 +126,6 @@ class ResolvedRateCartesianPID:
         joint_correction = np.empty((200, 5), dtype=float)
         joint_correction_saturated = np.zeros(200, dtype=bool)
         commanded = np.empty((200, 5), dtype=float)
-        pre_feedback_joint_limit_clipped = np.zeros(200, dtype=bool)
         joint_limit_clipped = np.zeros(200, dtype=bool)
 
         accumulated = np.zeros(3, dtype=float)
@@ -148,26 +134,6 @@ class ResolvedRateCartesianPID:
         lower = self.kinematics.joint_limits[:, 0]
         upper = self.kinematics.joint_limits[:, 1]
         for index in range(200):
-            if index == 0:
-                unconstrained_pre_feedback = nominal[index]
-            else:
-                unconstrained_pre_feedback = (
-                    commanded[index - 1] + nominal_increment[index]
-                )
-            pre_feedback[index] = np.clip(
-                unconstrained_pre_feedback, lower, upper
-            )
-            pre_feedback_joint_limit_clipped[index] = not np.array_equal(
-                pre_feedback[index], unconstrained_pre_feedback
-            )
-            measured_pre_feedback[index] = _finite_trajectory(
-                output_evaluator(pre_feedback[index].copy()),
-                (3,),
-                f"output_evaluator pre-feedback result at knot {index + 1}",
-            )
-            error[index] = desired[index] - measured_pre_feedback[index]
-            proportional[index] = self.kp * error[index]
-
             accumulated += error[index] * self.canonical_step
             accumulated, _ = _limit_vector_norm(
                 accumulated, self.integral_state_limit
@@ -195,9 +161,7 @@ class ResolvedRateCartesianPID:
             )
             feedback[index] = limited_feedback
 
-            jacobian = self.kinematics.position_jacobians(
-                pre_feedback[index : index + 1]
-            )[0]
+            jacobian = jacobians[index]
             gram = jacobian @ jacobian.T
             delta = jacobian.T @ np.linalg.solve(
                 gram + self.jacobian_damping**2 * identity,
@@ -206,23 +170,16 @@ class ResolvedRateCartesianPID:
             delta, joint_correction_saturated[index] = _limit_vector_norm(
                 delta, self.maximum_joint_correction
             )
-            unconstrained = pre_feedback[index] + delta
+            joint_correction[index] = delta
+            unconstrained = nominal[index] + delta
             commanded[index] = np.clip(unconstrained, lower, upper)
             joint_limit_clipped[index] = not np.array_equal(
                 commanded[index], unconstrained
             )
-            joint_correction[index] = commanded[index] - pre_feedback[index]
-            measured_post_feedback[index] = _finite_trajectory(
-                output_evaluator(commanded[index].copy()),
-                (3,),
-                f"output_evaluator post-feedback result at knot {index + 1}",
-            )
 
         return CartesianPIDTrajectoryResult(
             nominal_joint_positions_rad=nominal.copy(),
-            nominal_joint_increment_rad=nominal_increment,
-            pre_feedback_joint_positions_rad=pre_feedback,
-            measured_pre_feedback_output_xyz_m=measured_pre_feedback,
+            measured_nominal_output_xyz_m=measured.copy(),
             feedback_error_xyz_m=error,
             proportional_term_xyz_m=proportional,
             integral_state_xyz_m_knot=integral_state,
@@ -235,7 +192,5 @@ class ResolvedRateCartesianPID:
             joint_correction_rad=joint_correction,
             joint_correction_saturated=joint_correction_saturated,
             commanded_joint_positions_rad=commanded,
-            measured_post_feedback_output_xyz_m=measured_post_feedback,
-            pre_feedback_joint_limit_clipped=pre_feedback_joint_limit_clipped,
             joint_limit_clipped=joint_limit_clipped,
         )

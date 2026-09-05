@@ -261,7 +261,6 @@ def _stats(values) -> dict[str, float]:
     return {
         "rmse": float(np.sqrt(np.mean(array * array))),
         "mae": float(np.mean(np.abs(array))),
-        "p95": float(np.quantile(np.abs(array), 0.95)),
         "max": float(np.max(np.abs(array))),
     }
 
@@ -419,7 +418,6 @@ def _trial_metrics(
         "loss_decrease": step.loss_decrease,
         "tracking_rmse_m": tracking["rmse"],
         "tracking_mae_m": tracking["mae"],
-        "tracking_p95_m": tracking["p95"],
         "tracking_max_m": tracking["max"],
         "trajectory_increment_error_rmse_m": float(
             np.sqrt(np.mean(increment_error_norm * increment_error_norm))
@@ -431,7 +429,6 @@ def _trial_metrics(
             np.std(output_segment_length) / np.mean(output_segment_length)
         ),
         "surface_conformity_rmse_m": conformity["rmse"],
-        "surface_conformity_p95_m": conformity["p95"],
         "surface_conformity_max_m": conformity["max"],
         "implicit_constraint_residual_mean_abs": float(np.mean(residual)),
         "implicit_constraint_residual_max_abs": float(np.max(residual)),
@@ -440,7 +437,6 @@ def _trial_metrics(
         "paper_inward_surface_distance_mean_m": float(
             np.mean(evaluation.inward_surface_distance_m)
         ),
-        "paper_inward_surface_distance_p95_m": inward_distance["p95"],
         "paper_inward_surface_distance_max_m": inward_distance["max"],
         "minimum_joint_limit_margin_rad": float(np.min(limit_margin)),
         "joint_limit_violation": bool(np.any(limit_margin < 0.0)),

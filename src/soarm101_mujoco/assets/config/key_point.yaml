@@ -126,7 +126,8 @@ formal_trial_pipeline:
 pid_baseline_extension:
   role: paper_within_trajectory_feedback_baseline
   method: pid
-  implementation: sequential_closed_loop_cartesian_PID_with_damped_position_Jacobian_inverse
+  implementation: frozen_nominal_cartesian_PID_with_damped_position_Jacobian_inverse
+  controller_source: so_arm_drawing_ws_discrete_cartesian_pid_damped_jacobian_v1
   shared_with_radam:
     - robot_MJCF_DH_and_fixed_pen_geometry
     - analytical_ellipsoid_and_visual_STL
@@ -136,14 +137,13 @@ pid_baseline_extension:
     - single_200_knot_path_execution
     - initialization_case_and_seed_pairing
   controller_clock: canonical_knot_index_not_physical_seconds
-  feedback_error: desired_xyz_minus_current_pre_feedback_MuJoCo_FK_xyz
+  feedback_error: desired_xyz_minus_frozen_nominal_MuJoCo_FK_xyz
   feedback_mapping: damped_position_Jacobian_inverse_to_joint_correction
-  nominal_increment: q_nominal_t_minus_q_nominal_t_minus_1
-  feedback_state_propagation: >-
-    q_pre_t equals q_commanded_t_minus_1 plus the current nominal joint
-    increment; q_pre_1 equals q_nominal_1
-  pre_feedback_measurement_per_knot: one_raw_MuJoCo_mj_forward_pen_tip_output
-  post_feedback_measurement_per_knot: one_raw_MuJoCo_mj_forward_pen_tip_output
+  joint_update_base: frozen_Q1_at_current_knot
+  corrected_joint_state_propagated: false
+  pid_memory_within_execution: integral_state_and_previous_nominal_error
+  nominal_measurement_per_knot: one_raw_MuJoCo_mj_forward_pen_tip_output
+  corrected_output_measurement_per_knot: one_raw_MuJoCo_mj_forward_pen_tip_output
   execution_count: 1
   trial_domain_learning: false
   controller_state_initialized_before_execution: true
@@ -155,7 +155,7 @@ pid_baseline_extension:
   inward_surface_distance_interpretation: first_order_normal_distance_from_raw_output_m
   loss_f_qk_reported: false
   riemannian_gradient_reported: false
-  execution_semantics: single_sequential_closed_loop_path_execution_not_learning_curve
+  execution_semantics: single_frozen_nominal_pid_evaluation_not_learning_curve
   gain_status: frozen_for_formal_runs
   gain_source: >-
     The supplement specifies classical within-trajectory PID semantics but no
@@ -164,9 +164,9 @@ pid_baseline_extension:
 pid_execution_policy:
   execution_count: 1
   nominal_feedforward: frozen_Q1
-  nominal_increment_propagated_from_previous_command: true
-  online_pre_feedback_measurements: 200
-  online_post_feedback_measurements: 200
+  corrected_joint_state_propagated: false
+  nominal_FK_measurements: 200
+  corrected_output_FK_measurements: 200
   PID_integral_state_initialization: zero
   PID_previous_error_initialization: absent
   trial_domain_command_update_state: absent
@@ -410,10 +410,20 @@ retraction:
   output_projection: forbidden
 
 evaluation_metrics:
+  automatic_comparison_plots:
+    units: m
+    horizontal_axis: ILC_trial
+    pid_display: single_execution_horizontal_dashed_baseline
+    rmse:
+      field: tracking_rmse_m
+      filename: comparison_tracking_rmse.png
+    gouge:
+      field: paper_inward_surface_distance_max_m
+      aggregation: maximum_over_200_knots_within_each_trial
+      filename: comparison_gouge.png
   primary_tracking:
     - tracking_rmse_m
     - tracking_mae_m
-    - tracking_p95_m
     - tracking_max_m
   trajectory_rendering_quality:
     description: >-
@@ -442,7 +452,6 @@ evaluation_metrics:
     formula: abs(h(y))/norm(grad_y_h(y))
     fields:
       - surface_conformity_rmse_m
-      - surface_conformity_p95_m
       - surface_conformity_max_m
   inward_surface_distance:
     formula: max(0,-h(p)/norm(grad_p_h(p)))
@@ -452,7 +461,6 @@ evaluation_metrics:
     enters_loss: false
     fields:
       - paper_inward_surface_distance_mean_m
-      - paper_inward_surface_distance_p95_m
       - paper_inward_surface_distance_max_m
   kinematic_integrity:
     - maximum_fk_backend_difference_m
@@ -523,9 +531,9 @@ pid_result_artifacts:
   sample_arrays_npz:
     leading_rows: 200_single_execution_samples
     records:
-      - nominal_increment_and_pre_feedback_joint_configuration
-      - measured_pre_feedback_output_and_feedback_error
-      - measured_post_feedback_output_and_replay_difference
+      - frozen_nominal_joint_configuration
+      - measured_nominal_output_and_feedback_error
+      - corrected_raw_FK_output
       - proportional_integral_and_derivative_terms
       - saturated_cartesian_and_joint_corrections
       - commanded_joint_configuration
@@ -619,7 +627,6 @@ aggregation_policy:
     - final_geometric_contact_ratio
     - minimum_geometric_contact_ratio
     - final_paper_inward_surface_distance_mean_m
-    - final_paper_inward_surface_distance_p95_m
     - final_paper_inward_surface_distance_max_m
     - run_max_paper_inward_surface_distance_m
     - final_loss_f_qk
@@ -631,7 +638,7 @@ aggregation_policy:
     tracking_surface_and_inward_distance: all_methods
     final_loss_f_qk: [radam_ilc, radamw_ilc]
     final_riemannian_gradient_norm: [radam_ilc, radamw_ilc]
-    PID_execution: single_sequential_closed_loop_evaluation_not_learning_observation
+    PID_execution: single_frozen_nominal_pid_evaluation_not_learning_observation
 rendering_policy:
   initial_camera:
     azimuth: 125.0

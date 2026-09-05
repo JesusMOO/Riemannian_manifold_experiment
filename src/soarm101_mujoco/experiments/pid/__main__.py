@@ -1,4 +1,4 @@
-"""Run one sequential closed-loop PID execution over the shared 200-knot path."""
+"""Run one frozen-nominal PID correction over the shared 200-knot path."""
 
 import argparse
 import json

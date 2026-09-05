@@ -1,13 +1,17 @@
 extends: radam.yaml
 
-# Paper baseline: one sequential closed-loop execution over the 200-knot path.
+# Frozen-nominal PID ported from so_arm_drawing_ws: one 200-knot evaluation.
 # PID is not an across-trial learning method, so it is evaluated exactly once.
 # Its raw FK output is not retracted/projected; inward surface distance is an
 # observed evaluation and visualization result, not a loss or repair signal.
 pid_experiment:
   method: pid
-  mode: single_sequential_closed_loop_fk_path_feedback_execution
-  method_variant: sequential_cartesian_pid_damped_jacobian_v2
+  mode: single_frozen_nominal_fk_pid_execution
+  method_variant: discrete_cartesian_pid_damped_jacobian_v1
+  controller_source:
+    project: so_arm_drawing_ws/src/soarm101_mujoco
+    file: soarm101_mujoco/control/cartesian_pid.py
+    sha256: 1fd66f5a079104b5deb3aff87c0091a1fce090d9455b0b4983718f14e2fc60b0
   execution_count: 1
   canonical_knot_count: 200
   render_every_trials: 1
@@ -17,7 +21,7 @@ pid_experiment:
 
   learning_semantics:
     path_feedback: true
-    online_measurement_per_knot: true
+    nominal_measurement_per_knot: true
     post_correction_measurement_per_knot: true
     trial_domain_learning: false
     controller_state_initialized_once: true
@@ -25,12 +29,12 @@ pid_experiment:
     execution_role: single_fixed_controller_evaluation
 
   controller:
-    error_source: desired_xyz_minus_current_pre_feedback_mujoco_fk_xyz
+    error_source: desired_xyz_minus_measured_nominal_mujoco_fk_xyz
     update_space: cartesian_xyz_then_damped_position_jacobian_inverse
-    update_timing: sequentially_once_per_canonical_knot_within_single_execution
-    nominal_increment_rule: q_nominal_t_minus_q_nominal_t_minus_1
-    state_propagation: q_pre_t_equals_q_commanded_t_minus_1_plus_nominal_increment_t
-    first_pre_feedback_state: q_nominal_1
+    update_timing: once_per_canonical_knot_from_frozen_nominal_trajectory
+    joint_update_base: frozen_Q1_at_current_knot
+    corrected_joint_state_propagated: false
+    within_execution_memory: integral_state_and_previous_nominal_error
     canonical_step: 1.0
     canonical_step_unit: knot_not_physical_second
     kp: 0.85
@@ -46,11 +50,13 @@ pid_experiment:
 
   plant:
     nominal_feedforward: frozen_Q1_shared_with_radam
-    pre_feedback_measurement: raw_mujoco_mj_forward_pen_tip_at_q_pre_t
-    post_feedback_measurement: raw_mujoco_mj_forward_pen_tip_at_q_commanded_t
+    nominal_measurement: raw_mujoco_mj_forward_pen_tip_at_frozen_Q1
+    corrected_output_measurement: raw_mujoco_mj_forward_pen_tip_at_q_commanded_t
     measurements_per_knot: 2
     analytical_jacobian: standard_DH_pen_position_jacobian
     inverse_kinematics_inside_execution: false
+    mujoco_dynamics_enabled: false
+    actuator_control_enabled: false
     output_projection: false
     joint_manifold_retraction: false
 
