@@ -641,10 +641,10 @@ aggregation_policy:
     PID_execution: single_frozen_nominal_pid_evaluation_not_learning_observation
 rendering_policy:
   initial_camera:
-    azimuth: 125.0
-    elevation: -30.0
-    distance: 0.40
-    lookat: [0.3689, 0.0681, 0.1098]
+    azimuth: 120.0
+    elevation: -45.0
+    distance: 0.65
+    lookat: [0.3689, 0.0681, 0.075]
   ilc_render_every_trials: 2
   ilc_rendered_trials: [2, 4, 6, 8, 10]
   ilc_comparison_traces: [1, 2, 4, 6, 8, 10]
@@ -665,6 +665,8 @@ rendering_policy:
   projection_for_trace: forbidden
   display_normal_offset_m: 0.0008
   display_offset_enters_saved_data_or_metrics: false
+  visible_trace_overlap_policy: later_appended_segment_color_overwrites_earlier
+  trace_solid_occlusion_policy: preserve_depth_test_against_visible_scene_geometry
   final_frame_exit_policy: wait_for_manual_viewer_close
 
 paper_run_ready_gate:

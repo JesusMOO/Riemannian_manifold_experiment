@@ -9,10 +9,14 @@
             meshdir="../../robot/meshes"/>
   <option timestep="0.004" integrator="implicitfast"/>
 
+  <!-- Match render.camera in controller.yaml when opening this XML directly.
+       MuJoCo initializes free-camera distance to 1.5 times the extent. -->
+  <statistic center="0.3689 0.0681 0.075" extent="0.4333333333333333"/>
+
   <visual>
     <headlight diffuse="0.75 0.75 0.75" ambient="0.45 0.45 0.45"
                specular="0.15 0.15 0.15"/>
-    <global azimuth="160" elevation="-20"/>
+    <global azimuth="120" elevation="-45"/>
   </visual>
 
   <asset>

@@ -85,6 +85,9 @@ python run_all_experiments.py heart
 
 The comparison runs 10 trials for each ILC method, renders every second trial, and runs PID once. After all four methods complete, it automatically exports tracking RMSE and maximum gouge depth plots in metres.
 
+In every experiment viewer, later visible trajectory segments cover earlier
+segments where their strokes overlap.
+
 ## Outputs
 
 Results are written to `results/` by default:

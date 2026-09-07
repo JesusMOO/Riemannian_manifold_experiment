@@ -8,6 +8,18 @@ import mujoco
 import numpy as np
 
 
+# MuJoCo's transparent pass tests against the solid scene without writing
+# depth. Its final pass draws sorted geoms from far to near. Use it for ink
+# compositing, so a visible new stroke cannot be blocked by an older stroke.
+# Two coincident .994-alpha copies make the remaining background contribution
+# less than .01 of an 8-bit colour level, while staying below the .995 opaque
+# cutoff. Keep the configured style/legend alpha unchanged.
+# Renderer contract (covered by offscreen pixel tests):
+# https://github.com/google-deepmind/mujoco/blob/3.4.0/src/render/render_gl3.c
+_ORDERED_LINE_ALPHA = 0.994
+_OPAQUE_ALPHA_CUTOFF = 0.995
+
+
 @dataclass(frozen=True)
 class TrajectoryLineStyle:
     """Display style for one polyline; it has no physical model semantics."""
@@ -50,7 +62,7 @@ class IncrementalTrajectoryLine:
 
 
 class ViewerTrajectoryOverlay:
-    """Append persistent polylines to a passive viewer's user scene."""
+    """Composite visible strokes in append order, preserving solid occlusion."""
 
     def __init__(self, viewer_handle):
         if viewer_handle is None or viewer_handle.user_scn is None:
@@ -58,6 +70,8 @@ class ViewerTrajectoryOverlay:
         self.viewer = viewer_handle
         self._styles: list[TrajectoryLineStyle] = []
         self._run_status: tuple[str, str, int, int, str, str] | None = None
+        self._sort_radius = 0.0
+        self._sort_origin: np.ndarray | None = None
 
     @staticmethod
     def _validate_style(style: TrajectoryLineStyle) -> TrajectoryLineStyle:
@@ -80,6 +94,8 @@ class ViewerTrajectoryOverlay:
         """Remove viewer-only geometry, legend, and experiment status text."""
         with self.viewer.lock():
             self.viewer.user_scn.ngeom = 0
+            self._sort_radius = 0.0
+            self._sort_origin = None
         self._styles.clear()
         self._run_status = None
         self.viewer.clear_texts()
@@ -136,7 +152,12 @@ class ViewerTrajectoryOverlay:
         segment_mask: np.ndarray,
     ) -> None:
         scene = self.viewer.user_scn
-        required = int(np.sum(segment_mask))
+        rgba = style.rgba.copy()
+        copies = 1
+        if rgba[3] >= _OPAQUE_ALPHA_CUTOFF:
+            rgba[3] = _ORDERED_LINE_ALPHA
+            copies = 2
+        required = copies * int(np.sum(segment_mask))
         with self.viewer.lock():
             if scene.ngeom + required > scene.maxgeom:
                 raise RuntimeError(
@@ -145,24 +166,42 @@ class ViewerTrajectoryOverlay:
             for index, (start, end) in enumerate(zip(points[:-1], points[1:])):
                 if not segment_mask[index]:
                     continue
-                geom = scene.geoms[scene.ngeom]
-                mujoco.mjv_initGeom(
-                    geom,
-                    mujoco.mjtGeom.mjGEOM_LINE,
-                    np.zeros(3, dtype=float),
-                    np.zeros(3, dtype=float),
-                    np.eye(3, dtype=float).ravel(),
-                    style.rgba,
+                # LINE renders with size[0] (pixel width) and size[2] (length).
+                # Its unused size[1] participates in the transparent sorting
+                # radius, max(size). Increase that radius by more than the
+                # change in origin: distance(camera, origin) - radius then
+                # strictly decreases for ANY camera, even after orbit/zoom.
+                # This is sorting metadata only: endpoints/depth do not move.
+                origin_step = (
+                    0.0 if self._sort_origin is None
+                    else float(np.linalg.norm(start - self._sort_origin))
                 )
-                mujoco.mjv_connector(
-                    geom,
-                    mujoco.mjtGeom.mjGEOM_LINE,
-                    style.width_px,
-                    start,
-                    end,
+                self._sort_radius = max(
+                    self._sort_radius + origin_step + 1.0,
+                    style.width_px + 1.0,
+                    float(np.linalg.norm(end - start)) + 1.0,
                 )
-                geom.category = int(mujoco.mjtCatBit.mjCAT_DECOR)
-                scene.ngeom += 1
+                self._sort_origin = start.copy()
+                for _ in range(copies):
+                    geom = scene.geoms[scene.ngeom]
+                    mujoco.mjv_initGeom(
+                        geom,
+                        mujoco.mjtGeom.mjGEOM_LINE,
+                        np.zeros(3, dtype=float),
+                        np.zeros(3, dtype=float),
+                        np.eye(3, dtype=float).ravel(),
+                        rgba,
+                    )
+                    mujoco.mjv_connector(
+                        geom,
+                        mujoco.mjtGeom.mjGEOM_LINE,
+                        style.width_px,
+                        start,
+                        end,
+                    )
+                    geom.size[1] = self._sort_radius
+                    geom.category = int(mujoco.mjtCatBit.mjCAT_DECOR)
+                    scene.ngeom += 1
         self.viewer.sync()
 
     def begin_polyline(
