@@ -732,7 +732,7 @@ def run_euclidean_adam_ilc_experiment(
                 progress_callback(completed_count, "Waiting for window")
             else:
                 print(
-                    "Euclidean Adam-ILC数据已保存；关闭MuJoCo窗口后命令才会退出。",
+                    "Euclidean Adam-ILC data has been saved; the command will exit only after the MuJoCo window is closed.",
                     flush=True,
                 )
             retained_renderer.wait_for_viewer_close()

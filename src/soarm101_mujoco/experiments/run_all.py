@@ -49,8 +49,8 @@ EXPERIMENTS = (
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "同时运行 RAdam-ILC、Euclidean Adam-ILC、PD-ILC 和 PID，"
-            "并分别打开 MuJoCo 窗口。"
+            "Run RAdam-ILC, Euclidean Adam-ILC, PD-ILC, and PID simultaneously, "
+            "each in a separate MuJoCo window."
         )
     )
     parser.add_argument(
@@ -58,7 +58,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         nargs="?",
         choices=SUPPORTED_SHAPES,
         default="heart",
-        help="初始形状：heart（默认）、circle 或 triangle",
+        help="Initial shape: heart (default), circle, or triangle",
     )
     return parser.parse_args(argv)
 

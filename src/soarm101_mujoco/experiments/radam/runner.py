@@ -994,7 +994,7 @@ def run_radam_experiment(
                 progress_callback(completed_count, "Waiting for window")
             else:
                 print(
-                    "关节流形RAdam数据已保存；关闭MuJoCo窗口后命令才会退出。",
+                    "Joint-manifold RAdam data has been saved; the command will exit only after the MuJoCo window is closed.",
                     flush=True,
                 )
             retained_renderer.wait_for_viewer_close()

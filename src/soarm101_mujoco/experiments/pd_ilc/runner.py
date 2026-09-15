@@ -652,7 +652,7 @@ def run_pd_ilc_experiment(
             if progress_callback is not None:
                 progress_callback(completed_count, "Waiting for window")
             else:
-                print("PD-ILC数据已保存；关闭MuJoCo窗口后命令才会退出。", flush=True)
+                print("PD-ILC data has been saved; the command will exit only after the MuJoCo window is closed.", flush=True)
             retained_renderer.wait_for_viewer_close()
         if progress_callback is not None:
             progress_callback(
