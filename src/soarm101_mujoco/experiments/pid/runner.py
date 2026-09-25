@@ -648,6 +648,13 @@ def run_pid_experiment(
             "output_directory": str(recorder.output_directory),
             "run_status": manifest["run_status"],
         }
+        if completed_count:
+            from ...evaluation.comparison_report import generate_experiment_surface_plot
+
+            plot_paths = generate_experiment_surface_plot(recorder.output_directory)
+            summary["surface_distance_plots"] = {
+                key: str(path) for key, path in plot_paths.items()
+            }
         if (
             retained_overlay is not None
             and retained_renderer is not None
@@ -673,7 +680,7 @@ def run_pid_experiment(
             if progress_callback is not None:
                 progress_callback(completed_count, "Waiting for window")
             else:
-                print("PID data has been saved; the command will exit only after the MuJoCo window is closed.", flush=True)
+                print("PID data saved; close the MuJoCo window to exit the command.", flush=True)
             retained_renderer.wait_for_viewer_close()
         if progress_callback is not None:
             progress_callback(

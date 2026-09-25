@@ -49,8 +49,8 @@ EXPERIMENTS = (
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Run RAdam-ILC, Euclidean Adam-ILC, PD-ILC, and PID simultaneously, "
-            "each in a separate MuJoCo window."
+            "Run RAdam-ILC, Euclidean Adam-ILC, PD-ILC, and PID concurrently, "
+            "each with its own MuJoCo window."
         )
     )
     parser.add_argument(

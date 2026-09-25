@@ -7,7 +7,7 @@ extends: trajectory_validation.yaml
 radam_experiment:
   method: radam_ilc
   mode: joint_configuration_implicit_manifold
-  method_variant: q_filtered_safeguarded_joint_pullback_radam_v4
+  method_variant: q_filtered_safeguarded_joint_pullback_radam_v5
   trial_count: 10
   canonical_knot_count: 200
   render_every_trials: 2
@@ -81,11 +81,13 @@ radam_experiment:
 
   optimizer:
     eta_0: 0.03
-    eta_decay_power: 0.55
+    eta_decay_power: 0.6
     beta: 0.90
     theta_0: 0.96
-    theta_approach_power: 0.60
-    epsilon: 1.0e-8
+    theta_approach_power: 0.6
+    # Formal R-ILC stabilizer is inside sqrt(v + epsilon).
+    epsilon: 1.0e-16
+    denominator_formula: sqrt(v_k_t_plus_epsilon)
     lambda_k: 0.0
     second_moment: scalar_squared_riemannian_gradient_norm_per_trajectory_knot
     endpoint_closure: tie_duplicate_first_and_last_joint_configuration

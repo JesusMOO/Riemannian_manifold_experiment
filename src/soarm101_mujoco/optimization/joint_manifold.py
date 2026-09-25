@@ -776,7 +776,7 @@ class JointManifoldRAdam:
             second_moment[-1] = endpoint_second
 
         unfiltered_step = (
-            -eta_k * first_moment / (np.sqrt(second_moment)[:, None] + self.epsilon)
+            -eta_k * first_moment / np.sqrt(second_moment + self.epsilon)[:, None]
         )
         unfiltered_step = self.manifold.tangent_project(joints, unfiltered_step)
         if self.endpoint_closure:
@@ -812,7 +812,7 @@ class JointManifoldRAdam:
         if momentum_restarted:
             first_moment = gradient.copy()
             unfiltered_step = (
-                -eta_k * first_moment / (np.sqrt(second_moment)[:, None] + self.epsilon)
+                -eta_k * first_moment / np.sqrt(second_moment + self.epsilon)[:, None]
             )
             unfiltered_step = self.manifold.tangent_project(joints, unfiltered_step)
             if self.endpoint_closure:

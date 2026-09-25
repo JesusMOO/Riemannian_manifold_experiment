@@ -4,6 +4,7 @@ __pycache__/
 build/
 dist/
 .venv/
-results/
 output/
 tests/
+results/
+example/

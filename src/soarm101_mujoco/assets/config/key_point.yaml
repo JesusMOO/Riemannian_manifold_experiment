@@ -356,17 +356,17 @@ gradient_policy:
   numerical_gradient_noise: disabled
 
 radam_optimizer:
-  eta_k: eta_0/k^0.55
+  eta_k: eta_0/k^0.6
   eta_0: 0.03
   beta_k: 0.90
   theta_k: 1-(1-0.96)/k^0.6
-  epsilon: 1.0e-8
+  epsilon: 1.0e-16
   lambda_k: 0.0
   first_moment: tangent_vector_per_knot
   second_moment: scalar_per_manifold_knot
   second_moment_formula: v_k_t=theta_k*v_previous_t+(1-theta_k)*norm_H(g_R_k_t)^2
   coordinatewise_euclidean_second_moment: forbidden
-  tangent_step: s_k_t=-eta_k*m_k_t/(sqrt(v_k_t)+epsilon)
+  tangent_step: s_k_t=-eta_k*m_k_t/sqrt(v_k_t+epsilon)
   minimum_descent_cosine: 0.30
   poor_direction_policy: restart_first_moment_from_current_gradient
   armijo_coefficient: 1.0e-4

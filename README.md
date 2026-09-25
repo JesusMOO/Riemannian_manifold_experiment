@@ -31,6 +31,31 @@ The experiments evaluate the following methods:
 
 The package includes analytical Denavit-Hartenberg forward kinematics, MuJoCo forward-kinematics consistency checks, experiment logging, per-run summaries, and comparison plots.
 
+## Formal R-ILC parameters
+
+All three initializations (`heart`, `circle`, and `triangle`) use the same formal
+R-ILC parameters, whether run individually or in the four-method comparison:
+
+| Parameter | Formal setting |
+| --- | --- |
+| Learning-rate schedule | `eta_k = 0.03 / k^0.6` |
+| Momentum weight | `beta_k = 0.9` |
+| Second-moment weight | `theta_k = 1 - 0.04 / k^0.6` |
+| Stabilizer | `epsilon = 1e-16`, inside the square root |
+| Adaptive denominator | `sqrt(v_k_t + 1e-16)` |
+
+Both the normal update and the momentum-restart update use
+`-eta_k * m_k_t / sqrt(v_k_t + epsilon)` before filtering, step limiting, and
+constraint correction. The denominator floor is `sqrt(epsilon) = 1e-8`.
+The authoritative runtime settings are in `src/soarm101_mujoco/assets/config/radam.yaml`;
+`key_point.yaml` records the same parameter and formula contract.
+
+Euclidean Adam-ILC retains its own baseline stabilizer and update rule. Each new
+run records its resolved parameters in `run_manifest.yaml` and its epsilon in
+`trial_metrics.csv` and `optimizer_state_arrays.npz`. Existing result archives
+retain the parameters used when they were generated; changing the configuration
+does not update their trajectories or metrics.
+
 ## Installation
 
 ### Requirements
@@ -83,12 +108,21 @@ Run the complete four-method comparison for a heart trajectory:
 python run_all_experiments.py heart
 ```
 
-The comparison runs 10 trials for each ILC method, renders every second trial, and runs PID once. After all four methods complete, it automatically exports tracking RMSE and maximum gouge depth plots in metres.
+The comparison runs 10 trials for each ILC method, renders every second trial, and runs PID once. After all four methods complete, it exports a comparison CSV with tracking RMSE and whole-run maximum inward and outward distances, plus R-ILC gradient-norm and loss plots, linear and logarithmic tracking RMSE comparisons, and one inward/outward bar chart per algorithm. All distance fields use metres.
 
 In every experiment viewer, later visible trajectory segments cover earlier
 segments where their strokes overlap.
 
 ## Outputs
+
+Each standalone experiment (`soarm101-radam`, `soarm101-euclidean-adam-ilc`,
+`soarm101-pd-ilc`, and `soarm101-pid`) automatically exports its directional
+surface-distance chart after saving trial data, before waiting for the final
+viewer window to close. The PNG is saved beside `trial_metrics.csv` in
+`<output-root>/<experiment-id>/<method>/<initialization>/seed_XX/` as
+`surface_deviation_<method>.png`. No four-method batch run is required.
+When some trials fail, the chart includes only completed trials; no chart is
+created if none completed.
 
 Results are written to `results/` by default:
 
@@ -96,20 +130,58 @@ Results are written to `results/` by default:
 | --- | --- |
 | `sample_arrays.npz` | Per-trajectory-point data |
 | `optimizer_state_arrays.npz` | Optimizer state for applicable methods |
-| `trial_metrics.csv` | Per-trial metrics; distance fields use metres |
+| `trial_metrics.csv` | Per-trial metrics, including `surface_conformity_max_m`: maximum two-sided surface deviation |
 | `seed_summary.yaml` | Summary for each random seed |
-| `comparison_summary.csv` | Aggregated four-method comparison |
-| `comparison_tracking_rmse.png` | `tracking_rmse_m`: 3D tracking RMSE over the 200 points in each trial |
-| `comparison_gouge.png` | `paper_inward_surface_distance_max_m`: maximum inward surface distance over the 200 points in each trial |
+| `comparison_summary.csv` | Four-method comparison, including maximum inward and maximum outward distances across all trials |
+| `riemannian_gradient_norm.png` | R-ILC `global_riemannian_gradient_norm` per completed trial |
+| `loss.png` | R-ILC `loss_f_qk` evaluated before the trial update |
+| `comparison_tracking_rmse.png` | Four-method `tracking_rmse_m` comparison on a linear vertical axis |
+| `comparison_tracking_rmse_log.png` | The same RMSE values on a logarithmic vertical axis |
+| `surface_deviation_<method>.png` | Per-algorithm directional bars: each trial's outward maximum above zero and inward maximum below zero; 300-DPI PNG |
 
 The comparison figures and summary are saved in
-`results/four_experiments_<timestamp>/unit_experiment_<timestamp>/`. The plots
-connect the recorded ILC trial values without smoothing and show the single PID
-execution as a horizontal dashed baseline.
+`results/four_experiments_<timestamp>/unit_experiment_<timestamp>/`. The batch automatically generates eight PNG figures: four convergence plots and
+four directional surface-distance charts. The convergence plots follow the
+reference images in `example/`: white backgrounds, bold serif text, complete
+axis frames, light gray grids, and the exact titles `Riemannian Gradient Norm`,
+`Loss`, and `Tracking RMSE`. Their horizontal axis is labeled `ILC Trial`.
+Both RMSE plots connect recorded ILC trial values without smoothing and show the
+single PID execution as a cyan horizontal dashed baseline; R-ILC, Euclidean
+Adam-ILC, and PD-ILC are blue, red, and green, respectively. Gradient norm and
+loss use scientific notation and only R-ILC data. All four are 300-DPI PNGs.
+Axis ranges follow the actual data rather than copying historical example values. The four surface-distance charts use
+trial numbers on the horizontal axis, positive outward maxima and negative inward
+maxima on the vertical axis, and a shared zero baseline within each chart. PID
+has one trial, so its chart contains one pair of directional bars. Each chart uses
+the same symmetric linear vertical scale: -6 to +6 with a fixed multiplier
+of 10^-3 m (limits -0.006 to +0.006 m, ticks every 0.002 m). This applies to both
+standalone and batch plots. Tiny R-ILC residuals appear close to zero; the caption
+retains their numerical maxima. If data exceed the shared limits, export raises
+an error instead of silently clipping bars; update `SURFACE_DISTANCE_AXIS_LIMIT_M`
+for all algorithms together. All vertical distances are in metres.
 
-Gouge is the maximum first-order inward surface distance among the 200 raw-FK
-pen-tip points in each trial, measured in metres. It is a geometric approximation
-of penetration depth rather than measured material deformation.
+The comparison CSV reports two directional surface-distance statistics across
+all completed trials and all 200 raw-FK pen-tip points in each trial:
+
+| Field | Meaning |
+| --- | --- |
+| `maximum_inward_surface_distance_max_m` | Maximum inward distance over the entire run |
+| `maximum_outward_surface_distance_max_m` | Maximum outward distance over the entire run |
+
+For signed first-order normal distance `d = phi(y) / ||grad phi(y)||`, negative
+values indicate inward penetration and positive values indicate outward departure.
+The two CSV statistics are `max_{k,t} max(0, -d)` and `max_{k,t} max(0, d)`,
+respectively, in metres. A side with no departure has maximum distance zero.
+These are whole-run maxima, not averages or final-trial-only measurements.
+
+The summary reads `trial_index`, `implicit_constraint_residual`, and
+`surface_conformity_distance_m` from each run's `sample_arrays.npz`, checking
+that every completed trial has its recorded number of points. Per-trial CSVs
+retain their detailed metrics. Each directional bar is the maximum for that
+trial, while the comparison CSV reports the maximum across the whole run.
+Re-exporting replaces the old `comparison_gouge.png` with the four directional
+charts. These distances are geometric approximations,
+not measurements of contact force or material deformation.
 
 ## Project Structure
 
