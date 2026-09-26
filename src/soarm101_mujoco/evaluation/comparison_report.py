@@ -29,7 +29,7 @@ COMPARISON_METHODS = (
     ComparisonMethod("pid", "PID", "#CC79A7"),
 )
 
-SURFACE_DISTANCE_AXIS_LIMIT_M = 6.0e-3
+SURFACE_DISTANCE_AXIS_LIMIT_M = 8.0e-3
 SURFACE_DISTANCE_AXIS_EXPONENT = -3
 
 
@@ -331,7 +331,7 @@ def _save_surface_distance_plot(
         )
         axes.axhline(0.0, color="#272727", linewidth=1.4, zorder=4)
         axes.set_ylim(-SURFACE_DISTANCE_AXIS_LIMIT_M, SURFACE_DISTANCE_AXIS_LIMIT_M)
-        axes.set_yticks(np.linspace(-SURFACE_DISTANCE_AXIS_LIMIT_M, SURFACE_DISTANCE_AXIS_LIMIT_M, 7))
+        axes.set_yticks(np.linspace(-SURFACE_DISTANCE_AXIS_LIMIT_M, SURFACE_DISTANCE_AXIS_LIMIT_M, 9))
         axes.set_xlim(float(trials.min()) - 0.7, float(trials.max()) + 0.7)
         axes.set_xticks(trials)
         axes.set_xlabel("Trial")

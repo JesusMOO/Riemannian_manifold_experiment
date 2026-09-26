@@ -1,0 +1,23 @@
+status: final
+task_count: 162
+completed: 162
+failed: 0
+best:
+  euclidean_adam_ilc:
+    status: completed
+    combo_id: euclidean_adam_ilc_047
+    score: 0.13499498255335893
+    parameters:
+      learning_rate_m: 0.008
+      beta1: 0.7
+      beta2: 0.999
+initial_conditions:
+  heart:
+    initial_target_sha256: de1604bce9729cb75d3f3665d85325466d52144bf75cbc92ed7852d258368846
+    initial_rmse_m: 0.014532538167758475
+  circle:
+    initial_target_sha256: f95588a2f521712571192d7d5bcc6340075fe944b46868baf093717b46e40de8
+    initial_rmse_m: 0.01567371187370947
+  triangle:
+    initial_target_sha256: 6f8f5059689992e4598b7d287fd029d58af7121fbe59108f97c2671117b9b449
+    initial_rmse_m: 0.020243724773257768

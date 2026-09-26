@@ -80,10 +80,10 @@ radam_experiment:
     required_geometric_contact_ratio: 1.0
 
   optimizer:
-    eta_0: 0.03
+    eta_0: 0.064
     eta_decay_power: 0.6
-    beta: 0.90
-    theta_0: 0.96
+    beta: 0.8
+    theta_0: 0.92
     theta_approach_power: 0.6
     # Formal R-ILC stabilizer is inside sqrt(v + epsilon).
     epsilon: 1.0e-16
@@ -109,7 +109,9 @@ radam_experiment:
     enabled: true
     source_field: raw_mujoco_mj_forward_pen_tip
     output_projection: forbidden
-    display_normal_offset_m: 0.0008
+    # Display-only ink tolerance; numerical feasibility metrics remain unchanged.
+    surface_contact_tolerance_m: 0.0003
+    display_normal_offset_m: 0.00005
     desired:
       visible: false
       color_name: gray

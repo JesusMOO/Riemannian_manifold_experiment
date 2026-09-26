@@ -83,7 +83,6 @@ JOINT_MANIFOLD_TRIAL_COLUMNS = (
     "experiment_id",
     "run_id",
     "method",
-    "seed",
     "initialization_case",
     "trial_index",
     "trial_status",
@@ -184,7 +183,7 @@ def _finite(value: Any, name: str) -> float:
 
 
 class JointManifoldRunRecorder:
-    """Write one method/seed run without old IK/contact/projection fields."""
+    """Write one method run without old IK/contact/projection fields."""
 
     def __init__(
         self,
@@ -193,7 +192,6 @@ class JointManifoldRunRecorder:
         experiment_id: str,
         run_id: str,
         method: str,
-        seed: int,
         initialization_case: str,
         membership_tolerance: float,
     ):
@@ -202,9 +200,6 @@ class JointManifoldRunRecorder:
         self.method = str(method)
         if self.method != "radam_ilc":
             raise ValueError("joint-manifold recorder currently requires radam_ilc")
-        self.seed = int(seed)
-        if self.seed < 0:
-            raise ValueError("seed must be non-negative")
         self.initialization_case = _safe_component(
             initialization_case, "initialization_case"
         )
@@ -218,7 +213,6 @@ class JointManifoldRunRecorder:
             / self.experiment_id
             / self.method
             / self.initialization_case
-            / f"seed_{self.seed:02d}"
         )
         self.output_directory.mkdir(parents=True, exist_ok=True)
 
@@ -227,7 +221,6 @@ class JointManifoldRunRecorder:
             "experiment_id",
             "run_id",
             "method",
-            "seed",
             "initialization_case",
             "paper_run_readiness",
             "experiment_semantics",
@@ -246,7 +239,6 @@ class JointManifoldRunRecorder:
             "experiment_id": self.experiment_id,
             "run_id": self.run_id,
             "method": self.method,
-            "seed": self.seed,
             "initialization_case": self.initialization_case,
         }
         for key, expected in identity.items():
@@ -440,7 +432,6 @@ class JointManifoldRunRecorder:
                 "experiment_id": self.experiment_id,
                 "run_id": self.run_id,
                 "method": self.method,
-                "seed": self.seed,
                 "initialization_case": self.initialization_case,
             }
         )
@@ -457,7 +448,6 @@ class JointManifoldRunRecorder:
                 "experiment_id",
                 "run_id",
                 "method",
-                "seed",
                 "initialization_case",
                 "trial_index",
                 "trial_status",
@@ -522,12 +512,12 @@ class JointManifoldRunRecorder:
             writer.writerow({key: _csv_value(value) for key, value in row.items()})
         return path
 
-    def write_seed_summary(
+    def write_run_summary(
         self, summary: Mapping[str, Any], *, overwrite=False
     ) -> Path:
-        path = self.output_directory / "seed_summary.yaml"
+        path = self.output_directory / "run_summary.yaml"
         if path.exists() and not overwrite:
-            raise FileExistsError(f"refusing to overwrite seed summary: {path}")
+            raise FileExistsError(f"refusing to overwrite run summary: {path}")
         path.write_text(
             yaml.safe_dump(dict(summary), sort_keys=False), encoding="utf-8"
         )
@@ -538,15 +528,16 @@ def read_joint_manifold_trials(path) -> list[dict[str, str]]:
     source = Path(path)
     with source.open("r", encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream)
-        if tuple(reader.fieldnames or ()) != JOINT_MANIFOLD_TRIAL_COLUMNS:
+        columns = tuple(name for name in (reader.fieldnames or ()) if name != "seed")
+        if columns != JOINT_MANIFOLD_TRIAL_COLUMNS:
             raise ValueError(f"unexpected joint-manifold trial schema: {source}")
         return list(reader)
 
 
-def aggregate_joint_manifold_seed(
+def aggregate_joint_manifold_run(
     rows: list[Mapping[str, Any]], *, expected_trial_count: int = 10
 ) -> dict[str, Any]:
-    """Aggregate trial -> seed without treating 200 knots as observations."""
+    """Aggregate trial -> run without treating 200 knots as observations."""
     if not rows:
         raise ValueError("cannot aggregate an empty joint-manifold run")
     ordered = sorted(rows, key=lambda row: int(row["trial_index"]))
@@ -559,9 +550,8 @@ def aggregate_joint_manifold_seed(
         "experiment_id": ordered[0]["experiment_id"],
         "run_id": ordered[0]["run_id"],
         "method": ordered[0]["method"],
-        "seed": int(ordered[0]["seed"]),
         "initialization_case": ordered[0]["initialization_case"],
-        "seed_status": "complete" if complete else "failed_or_incomplete",
+        "run_status": "complete" if complete else "failed_or_incomplete",
         "valid_trial_count": sum(row["trial_status"] == "completed" for row in ordered),
         "failed_trial_count": sum(row["trial_status"] == "failed" for row in ordered),
         "invalid_trial_count": sum(row["trial_status"] == "invalid" for row in ordered),

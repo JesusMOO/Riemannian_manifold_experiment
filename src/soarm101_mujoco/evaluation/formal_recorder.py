@@ -35,7 +35,6 @@ TRIAL_METRIC_COLUMNS = (
     "experiment_id",
     "run_id",
     "method",
-    "seed",
     "trial_index",
     "trial_status",
     "failure_reason",
@@ -274,7 +273,6 @@ _MANIFEST_KEYS = (
     "experiment_id",
     "run_id",
     "method",
-    "seed",
     "paper_run_readiness",
     "resolved_config_sha256",
     "source_revision",
@@ -353,7 +351,7 @@ def _csv_value(value: Any) -> Any:
 
 
 class FormalRunRecorder:
-    """Write one method/seed run using the frozen formal result contract."""
+    """Write one method run using the frozen formal result contract."""
 
     def __init__(
         self,
@@ -362,23 +360,18 @@ class FormalRunRecorder:
         experiment_id: str,
         run_id: str,
         method: str,
-        seed: int,
     ):
         self.experiment_id = _safe_component(experiment_id, "experiment_id")
         self.run_id = _safe_component(run_id, "run_id")
         self.method = str(method)
         if self.method not in FORMAL_METHODS:
             raise ValueError(f"unsupported formal method: {self.method}")
-        self.seed = int(seed)
-        if self.seed < 0:
-            raise ValueError("seed must be non-negative")
         self.experiment_directory = (
             Path(root_directory).expanduser().resolve() / self.experiment_id
         )
         self.output_directory = (
             self.experiment_directory
             / self.method
-            / f"seed_{self.seed:02d}"
         )
         self.output_directory.mkdir(parents=True, exist_ok=True)
 
@@ -391,7 +384,6 @@ class FormalRunRecorder:
             "experiment_id": self.experiment_id,
             "run_id": self.run_id,
             "method": self.method,
-            "seed": self.seed,
         }
         for key, value in expected.items():
             if manifest[key] != value:
@@ -622,7 +614,6 @@ class FormalRunRecorder:
                 "experiment_id": self.experiment_id,
                 "run_id": self.run_id,
                 "method": self.method,
-                "seed": self.seed,
             }
         )
         trial_index = int(row["trial_index"])
@@ -708,7 +699,6 @@ class FormalRunRecorder:
             experiment_id=self.experiment_id,
             run_id=self.run_id,
             method=self.method,
-            seed=self.seed,
             trial_index=trial_index,
             simulation_timestep_s=simulation_timestep_s,
             surface_axes_m=surface_axes_m,
@@ -719,11 +709,11 @@ class FormalRunRecorder:
         )
         return self.append_trial_metrics(metrics)
 
-    def write_seed_summary(
+    def write_run_summary(
         self, summary: Mapping[str, Any], *, overwrite: bool = False
     ) -> Path:
-        """Write the method/seed aggregate next to its raw data."""
-        path = self.output_directory / "seed_summary.yaml"
+        """Write the method/run aggregate next to its raw data."""
+        path = self.output_directory / "run_summary.yaml"
         if path.exists() and not overwrite:
             raise FileExistsError(f"refusing to overwrite formal result: {path}")
         path.write_text(

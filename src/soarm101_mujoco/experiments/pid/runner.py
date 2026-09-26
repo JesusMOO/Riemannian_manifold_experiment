@@ -23,7 +23,7 @@ from ...drawing.viewer_trace import TrajectoryLineStyle
 from ...evaluation.pid_recorder import (
     PID_SAMPLE_ARRAY_KEYS,
     PIDRunRecorder,
-    aggregate_pid_seed,
+    aggregate_pid_run,
     read_pid_trials,
 )
 from ...kinematics.dh import StandardDHPenKinematics
@@ -42,6 +42,7 @@ from ..radam.runner import (
     _contract,
     _desired_surface,
     _display_points,
+    _surface_ink_trace,
     _initial_arrays,
     _open_initial_trajectory_viewer,
     _render_joint_trajectory,
@@ -245,7 +246,6 @@ def _manifest(
     *,
     experiment_id: str,
     run_id: str,
-    seed: int,
     initial_surface,
     initial_joint: InitialJointTrajectory,
     desired_uv: np.ndarray,
@@ -257,7 +257,6 @@ def _manifest(
         "experiment_id": experiment_id,
         "run_id": run_id,
         "method": _SUPPORTED_METHOD,
-        "seed": int(seed),
         "initialization_case": initial_surface.selection,
         "run_status": "running",
         "failure_reason": None,
@@ -335,7 +334,6 @@ def run_pid_experiment(
     output_root,
     *,
     experiment_id: str,
-    seed: int = 0,
     render_every: int | None = None,
     initialization_case: str | None = None,
     keep_final_viewer_open: bool | None = None,
@@ -412,12 +410,11 @@ def run_pid_experiment(
             config, headless, initial_surface, manifold
         )
         frozen_q1 = initial_joint.joint_positions_rad.copy()
-        run_id = f"pid_{initial_surface.case_id}_seed{int(seed):02d}"
+        run_id = f"pid_{initial_surface.case_id}"
         recorder = PIDRunRecorder(
             output_root,
             experiment_id=experiment_id,
             run_id=run_id,
-            seed=seed,
             initialization_case=initial_surface.selection,
             membership_tolerance=manifold.membership_tolerance,
         )
@@ -431,7 +428,6 @@ def run_pid_experiment(
             contract,
             experiment_id=experiment_id,
             run_id=run_id,
-            seed=seed,
             initial_surface=initial_surface,
             initial_joint=initial_joint,
             desired_uv=desired_uv,
@@ -460,6 +456,7 @@ def run_pid_experiment(
         )
         render_delay = float(settings["render_point_delay_s"])
         saved_display_traces: dict[int, np.ndarray] = {}
+        saved_contact_masks: dict[int, np.ndarray] = {}
         retained_overlay = None
         sample_parts = []
         completed_count = 0
@@ -530,11 +527,11 @@ def run_pid_experiment(
                     progress_callback(completed_count, "Running")
 
                 if trial_index in comparison_executions:
-                    saved_display_traces[trial_index] = _display_points(
-                        mujoco_output,
-                        geometry,
-                        display_offset,
+                    ink_points, ink_contact = _surface_ink_trace(
+                        mujoco_output, geometry, overlay_settings
                     )
+                    saved_display_traces[trial_index] = ink_points
+                    saved_contact_masks[trial_index] = ink_contact
                 if trial_index in render_schedule:
                     rendered_executions.append(trial_index)
                     if retained_renderer is None or not retained_renderer.viewer_running:
@@ -564,6 +561,8 @@ def run_pid_experiment(
                                 retained_overlay.add_polyline(
                                     saved_display_traces[saved_trial],
                                     output_style,
+                                    segment_mask=(saved_contact_masks[saved_trial][:-1]
+                                                  & saved_contact_masks[saved_trial][1:]),
                                 )
                     if retained_overlay is not None and retained_renderer.viewer_running:
                         retained_overlay.set_run_status(
@@ -581,6 +580,7 @@ def run_pid_experiment(
                             result.commanded_joint_positions_rad,
                             saved_display_traces[trial_index],
                             point_delay_s=render_delay,
+                            contact_mask=saved_contact_masks[trial_index],
                         )
                         if retained_renderer.viewer_running:
                             retained_overlay.set_run_status(
@@ -612,16 +612,16 @@ def run_pid_experiment(
                 _concatenate(sample_parts, PID_SAMPLE_ARRAY_KEYS), overwrite=True
             )
         rows = read_pid_trials(recorder.output_directory / "trial_metrics.csv")
-        seed_summary = aggregate_pid_seed(
+        run_summary = aggregate_pid_run(
             rows, expected_execution_count=execution_count
         )
-        seed_summary["desired_trajectory_sha256"] = manifest[
+        run_summary["desired_trajectory_sha256"] = manifest[
             "desired_trajectory_sha256"
         ]
-        seed_summary["initial_joint_trajectory_sha256"] = manifest[
+        run_summary["initial_joint_trajectory_sha256"] = manifest[
             "initial_joint_trajectory_sha256"
         ]
-        recorder.write_seed_summary(seed_summary)
+        recorder.write_run_summary(run_summary)
         manifest["completed_execution_count"] = completed_count
         manifest["rendered_executions"] = rendered_executions
         manifest["run_status"] = (
@@ -639,7 +639,6 @@ def run_pid_experiment(
             "method": _SUPPORTED_METHOD,
             "mode": settings["mode"],
             "initialization_case": initial_surface.selection,
-            "seed": int(seed),
             "execution_count": execution_count,
             "completed_execution_count": completed_count,
             "rendered_executions": rendered_executions,
@@ -648,7 +647,7 @@ def run_pid_experiment(
             "output_directory": str(recorder.output_directory),
             "run_status": manifest["run_status"],
         }
-        if completed_count:
+        if completed_count and settings.get("generate_result_plots", True):
             from ...evaluation.comparison_report import generate_experiment_surface_plot
 
             plot_paths = generate_experiment_surface_plot(recorder.output_directory)

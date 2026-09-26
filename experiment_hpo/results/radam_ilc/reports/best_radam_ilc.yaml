@@ -1,0 +1,361 @@
+robot:
+  mount:
+    position_m:
+    - 0.0
+    - 0.205
+    - 0.0074
+    quaternion_wxyz:
+    - 1.0
+    - 0.0
+    - 0.0
+    - 0.0
+  arm_joint_names:
+  - shoulder_pan
+  - shoulder_lift
+  - elbow_flex
+  - wrist_flex
+  - wrist_roll
+  controlled_joint_names:
+  - shoulder_pan
+  - shoulder_lift
+  - elbow_flex
+  - wrist_flex
+  - wrist_roll
+render:
+  camera:
+    azimuth: 120.0
+    elevation: -45.0
+    distance: 0.65
+    lookat:
+    - 0.3689
+    - 0.0681
+    - 0.075
+  enabled: false
+surface:
+  type: analytical_ellipsoid_collision_with_stl_visual
+  mesh: test_subject.STL
+  visual_geometry:
+    geom_name: test_subject_visual
+    source: test_subject.STL
+    role: visualization_only
+    enters_collision_dynamics_or_metrics: false
+  collision_geometry:
+    geom_name: test_subject
+    type: analytical_ellipsoid
+    parameter_source: axes_m_and_chart_pose
+    role: exclusive_workpiece_collision_and_numeric_geometry
+    pedestal_collision_defined: false
+  axes_m:
+  - 0.09
+  - 0.0648
+  - 0.0522
+  pose:
+    position_m:
+    - 0.26
+    - 0.0
+    - 0.0
+    quaternion_wxyz:
+    - 1.0
+    - 0.0
+    - 0.0
+    - 0.0
+  chart_pose:
+    position_m:
+    - 0.35
+    - 0.0648
+    - 0.075
+    quaternion_wxyz:
+    - 1.0
+    - 0.0
+    - 0.0
+    - 0.0
+  contact:
+    friction:
+    - 0.6
+    - 0.01
+    - 0.001
+    solref:
+    - 0.01
+    - 1.0
+control:
+  period_s: 0.008
+ik:
+  max_iterations: 500
+  position_tolerance_m: 0.0008
+  normal_tolerance_rad: 0.08
+  damping: 0.002
+  step_scale: 0.5
+  max_step_rad: 0.08
+  normal_weight_m: 0.035
+trajectory:
+  normal_offset_m: 0.0
+  ink_min_spacing_m: 0.0002
+  num_points: 30
+simulation:
+  timestep: 0.004
+  headless: true
+tool:
+  use_placeholder_geometry: true
+  mount:
+    position_m:
+    - 0.0
+    - 0.0
+    - 0.0
+    quaternion_wxyz:
+    - 1.0
+    - 0.0
+    - 0.0
+    - 0.0
+  geometry:
+    mesh_scale:
+    - 0.001
+    - 0.001
+    - 0.001
+    pen:
+      position_m:
+      - -0.0059145
+      - -0.0059145
+      - -0.0254855
+      quaternion_wxyz:
+      - 0.70710678
+      - -0.70710678
+      - 0.0
+      - 0.0
+    holder:
+      position_m:
+      - -0.0115
+      - -0.0116494
+      - 0.0
+      quaternion_wxyz:
+      - 0.70710678
+      - -0.70710678
+      - 0.0
+      - 0.0
+      density_kg_m3: 650.0
+    tcp_position_m:
+    - 0.0
+    - 0.0
+    - -0.1655
+    pen_tip_radius_m: 0.001
+  contact:
+    friction:
+    - 0.7
+    - 0.02
+    - 0.001
+    solref:
+    - 0.01
+    - 1.0
+smoke:
+  surface_uv:
+  - - 0.49
+    - 0.0
+  - - 0.5
+    - 0.0
+  - - 0.51
+    - 0.0
+  timestamps_s:
+  - 0.0
+  - 0.08
+  - 0.16
+trajectory_validation:
+  protocol_label: development_no_algorithm_v1
+  heart:
+    formula: standard_parametric_heart
+    num_points: 200
+    radius: 0.55
+    center_uv:
+    - 0.0
+    - 0.0
+    cap_radius: 0.66
+    draw_duration_s: 20.0
+  phases:
+    approach_s: 2.0
+    landing_s: 1.0
+    lift_s: 1.0
+    pre_clearance_m: 0.03
+    near_clearance_m: 0.005
+    contact_offset_m: 0.0
+    sample_period_s: 0.05
+  staging:
+    duration_s: 3.0
+    sample_period_s: 0.05
+  acceptance:
+    closure_tolerance: 1.0e-12
+    minimum_position_only_ik_ratio: 1.0
+    minimum_position_normal_ik_ratio: 1.0
+    minimum_draw_contact_ratio: 0.8
+    maximum_draw_tcp_rmse_m: 0.003
+    maximum_solver_penetration_m: 0.001
+    maximum_sample_time_error_s: 0.0041
+radam_experiment:
+  method: radam_ilc
+  mode: joint_configuration_implicit_manifold
+  method_variant: q_filtered_safeguarded_joint_pullback_radam_v5
+  trial_count: 10
+  canonical_knot_count: 200
+  render_every_trials: 0
+  render_point_delay_s: 0.01
+  retain_viewer_between_rendered_trials: true
+  wait_for_final_viewer_close: false
+  raw_checkpoint_every_trials: 10
+  fk_backend_tolerance_m: 2.0e-09
+  initialization:
+    default_case: heart
+    selected_case: heart
+    stochastic: false
+    cases:
+      heart:
+        case_id: scaled_heart_0p58
+        generator: scaled_target_chart_about_desired_center
+        scale: 0.58
+      circle:
+        case_id: half_radius_circle
+        generator: centered_circle_in_surface_chart
+        radius_scale: 0.5
+      triangle:
+        case_id: half_radius_rounded_equilateral_triangle
+        generator: centered_threefold_harmonic_rounded_equilateral_triangle
+        radius_scale: 0.5
+        second_harmonic_ratio: 0.25
+  initialization_solver:
+    role: offline_q1_generation_only
+    type: sequential_position_ik_then_joint_manifold_retraction
+    max_iterations: 1000
+    position_tolerance_m: 1.0e-11
+    damping: 1.0e-05
+    step_scale: 0.8
+    max_step_rad: 0.08
+    formal_trial_ik_call_count: 0
+  objective:
+    formula: mean_half_r_squared_plus_alpha_over_3_r_cubed_plus_relative_increment_smoothness
+    tracking_source: raw_mujoco_mj_forward_pen_tip
+    reference: frozen_200_point_heart_on_current_ellipsoid
+    chart_role: loss_and_metric_only_never_optimization_variable_or_command
+    tracking_distance: desired_point_ellipsoid_metric_chart_distance
+    cubic_weight_per_m: 100.0
+    smoothness_weight: 0.01
+    smoothness_form: current_minus_desired_chart_increment_error
+    surface_penalty: false
+    inward_surface_distance_enters_loss: false
+    joint_penalty: false
+    weight_decay: false
+  joint_manifold:
+    definition: M_q_equals_preimage_of_current_ellipsoid_under_pen_fk
+    metric: regularized_ellipsoid_metric_pullback_to_joint_coordinates
+    metric_formula: H_equals_B_transpose_G_B_plus_gamma_I
+    metric_regularization: 0.0001
+    projection_damping: 1.0e-12
+    regularity_tolerance: 1.0e-10
+    membership_tolerance: 1.0e-10
+    tangent_projection: I_minus_H_inverse_a_aT_over_aT_H_inverse_a_plus_mu
+    vector_transport: project_previous_momentum_to_new_tangent_space
+    retraction: joint_space_newton_correction_on_h_of_fk
+    retraction_max_iterations: 20
+    output_projection_is_forbidden: true
+    geometric_contact_definition: abs_implicit_residual_le_membership_tolerance
+    geometric_contact_ratio_denominator: 200_canonical_knots
+    required_geometric_contact_ratio: 1.0
+  optimizer:
+    eta_0: 0.064
+    eta_decay_power: 0.6
+    beta: 0.8
+    theta_0: 0.92
+    theta_approach_power: 0.6
+    epsilon: 1.0e-16
+    denominator_formula: sqrt(v_k_t_plus_epsilon)
+    lambda_k: 0.0
+    second_moment: scalar_squared_riemannian_gradient_norm_per_trajectory_knot
+    endpoint_closure: tie_duplicate_first_and_last_joint_configuration
+    maximum_backtracking_steps: 20
+    armijo_coefficient: 0.0001
+    loss_acceptance_atol: 1.0e-15
+    minimum_descent_cosine: 0.3
+    non_descent_policy: restart_first_moment_from_current_gradient
+    q_filter:
+      role: zero_phase_trajectory_domain_learning_filter
+      kernel:
+      - 0.0625
+      - 0.25
+      - 0.375
+      - 0.25
+      - 0.0625
+      passes: 2
+      boundary: periodic_over_199_unique_knots_then_duplicate_endpoint
+    maximum_step_to_error_ratio: 0.5
+    step_error_floor_m: 5.0e-05
+    candidate_acceptance: raw_mujoco_FK_manifold_joint_limits_endpoint_and_loss_decrease
+  trajectory_overlay:
+    enabled: true
+    source_field: raw_mujoco_mj_forward_pen_tip
+    output_projection: forbidden
+    display_normal_offset_m: 0.0008
+    desired:
+      visible: false
+      color_name: gray
+      rgba:
+      - 0.45
+      - 0.45
+      - 0.45
+      - 1.0
+      line_width_px: 13.0
+    initial_Q1:
+      label: Initial Q1
+      color_name: gray
+      rgba:
+      - 0.45
+      - 0.45
+      - 0.45
+      - 1.0
+      line_width_px: 13.0
+    trial_palette:
+    - color_name: blue
+      rgba:
+      - 0.0
+      - 0.45
+      - 0.7
+      - 1.0
+    - color_name: sky_blue
+      rgba:
+      - 0.34
+      - 0.71
+      - 0.91
+      - 1.0
+    - color_name: green
+      rgba:
+      - 0.0
+      - 0.62
+      - 0.45
+      - 1.0
+    - color_name: yellow
+      rgba:
+      - 0.94
+      - 0.89
+      - 0.26
+      - 1.0
+    - color_name: red
+      rgba:
+      - 0.8
+      - 0.1
+      - 0.1
+      - 1.0
+    - color_name: orange
+      rgba:
+      - 0.9
+      - 0.62
+      - 0.0
+      - 1.0
+    - color_name: purple
+      rgba:
+      - 0.8
+      - 0.48
+      - 0.66
+      - 1.0
+    - color_name: vermillion
+      rgba:
+      - 0.84
+      - 0.37
+      - 0.0
+      - 1.0
+    maximum_trial_line_width_px: 13.0
+    minimum_trial_line_width_px: 13.0
+  generate_result_plots: false

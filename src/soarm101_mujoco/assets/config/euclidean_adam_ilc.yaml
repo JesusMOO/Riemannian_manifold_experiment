@@ -34,15 +34,16 @@ euclidean_adam_ilc_experiment:
       delta_u_k_t=-eta*mhat_k_t/(sqrt(vhat_k_t)+epsilon);
       delta_q_k_t=J_pen(q_k_t)^dagger_damped*delta_u_k_t;
       q_k_plus_1_t=q_k_t+delta_q_k_t
-    learning_rate_m: 0.001
-    beta1: 0.9
+    learning_rate_m: 0.008
+    beta1: 0.7
     beta2: 0.999
     epsilon_m: 1.0e-8
     bias_correction: true
     second_moment: coordinatewise_ambient_xyz
-    maximum_ambient_update_m: 0.003
+    # Shared baseline limits: Cartesian and joint vector L2 norms.
+    maximum_ambient_update_m: 0.03
     jacobian_damping: 1.0e-4
-    maximum_joint_update_rad: 0.12
+    maximum_joint_update_rad: 0.20
     endpoint_closure: true
     joint_limit_policy: clip_and_record
     hyperparameter_source: project_formal_parameters_not_numerically_specified_by_supplement
@@ -68,7 +69,9 @@ euclidean_adam_ilc_experiment:
     enabled: true
     source_field: raw_mujoco_mj_forward_pen_tip
     output_projection: forbidden
-    display_normal_offset_m: 0.0008
+    # Display-only ink tolerance; numerical feasibility metrics remain unchanged.
+    surface_contact_tolerance_m: 0.0003
+    display_normal_offset_m: 0.00005
     desired:
       visible: false
       color_name: gray

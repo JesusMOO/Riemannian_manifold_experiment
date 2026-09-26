@@ -71,7 +71,6 @@ EUCLIDEAN_ADAM_ILC_TRIAL_COLUMNS = (
     "experiment_id",
     "run_id",
     "method",
-    "seed",
     "initialization_case",
     "trial_index",
     "trial_status",
@@ -141,7 +140,7 @@ def _csv_value(value: Any) -> Any:
 
 
 class EuclideanAdamILCRunRecorder:
-    """Write one Euclidean Adam-ILC method/seed run."""
+    """Write one Euclidean Adam-ILC method run."""
 
     def __init__(
         self,
@@ -149,15 +148,11 @@ class EuclideanAdamILCRunRecorder:
         *,
         experiment_id: str,
         run_id: str,
-        seed: int,
         initialization_case: str,
     ):
         self.experiment_id = _safe_component(experiment_id, "experiment_id")
         self.run_id = _safe_component(run_id, "run_id")
         self.method = "euclidean_adam_ilc"
-        self.seed = int(seed)
-        if self.seed < 0:
-            raise ValueError("seed must be non-negative")
         self.initialization_case = _safe_component(
             initialization_case, "initialization_case"
         )
@@ -166,7 +161,6 @@ class EuclideanAdamILCRunRecorder:
             / self.experiment_id
             / self.method
             / self.initialization_case
-            / f"seed_{self.seed:02d}"
         )
         self.output_directory.mkdir(parents=True, exist_ok=True)
 
@@ -175,7 +169,6 @@ class EuclideanAdamILCRunRecorder:
             "experiment_id",
             "run_id",
             "method",
-            "seed",
             "initialization_case",
             "paper_run_readiness",
             "experiment_semantics",
@@ -194,7 +187,6 @@ class EuclideanAdamILCRunRecorder:
             "experiment_id": self.experiment_id,
             "run_id": self.run_id,
             "method": self.method,
-            "seed": self.seed,
             "initialization_case": self.initialization_case,
         }
         for key, expected in identity.items():
@@ -341,7 +333,6 @@ class EuclideanAdamILCRunRecorder:
                 "experiment_id": self.experiment_id,
                 "run_id": self.run_id,
                 "method": self.method,
-                "seed": self.seed,
                 "initialization_case": self.initialization_case,
             }
         )
@@ -358,7 +349,6 @@ class EuclideanAdamILCRunRecorder:
                 "experiment_id",
                 "run_id",
                 "method",
-                "seed",
                 "initialization_case",
                 "trial_index",
                 "trial_status",
@@ -404,10 +394,10 @@ class EuclideanAdamILCRunRecorder:
             writer.writerow({key: _csv_value(value) for key, value in row.items()})
         return path
 
-    def write_seed_summary(self, summary: Mapping[str, Any], *, overwrite=False) -> Path:
-        path = self.output_directory / "seed_summary.yaml"
+    def write_run_summary(self, summary: Mapping[str, Any], *, overwrite=False) -> Path:
+        path = self.output_directory / "run_summary.yaml"
         if path.exists() and not overwrite:
-            raise FileExistsError(f"refusing to overwrite seed summary: {path}")
+            raise FileExistsError(f"refusing to overwrite run summary: {path}")
         path.write_text(
             yaml.safe_dump(dict(summary), sort_keys=False), encoding="utf-8"
         )
@@ -418,15 +408,16 @@ def read_euclidean_adam_ilc_trials(path) -> list[dict[str, str]]:
     source = Path(path)
     with source.open("r", encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream)
-        if tuple(reader.fieldnames or ()) != EUCLIDEAN_ADAM_ILC_TRIAL_COLUMNS:
+        columns = tuple(name for name in (reader.fieldnames or ()) if name != "seed")
+        if columns != EUCLIDEAN_ADAM_ILC_TRIAL_COLUMNS:
             raise ValueError(f"unexpected trial schema: {source}")
         return list(reader)
 
 
-def aggregate_euclidean_adam_ilc_seed(
+def aggregate_euclidean_adam_ilc_run(
     rows: list[Mapping[str, Any]], *, expected_trial_count: int = 10
 ) -> dict[str, Any]:
-    """Aggregate 200 knots -> trial -> seed for Euclidean Adam-ILC."""
+    """Aggregate 200 knots -> trial -> run for Euclidean Adam-ILC."""
     if not rows:
         raise ValueError("cannot aggregate an empty Euclidean Adam-ILC run")
     ordered = sorted(rows, key=lambda row: int(row["trial_index"]))
@@ -440,9 +431,8 @@ def aggregate_euclidean_adam_ilc_seed(
         "run_id": ordered[0]["run_id"],
         "method": "euclidean_adam_ilc",
         "initialization_case": ordered[0]["initialization_case"],
-        "seed": int(ordered[0]["seed"]),
         "method_semantics": "ambient_chordal_error_coordinatewise_euclidean_adam",
-        "seed_status": "complete" if complete else "failed_or_incomplete",
+        "run_status": "complete" if complete else "failed_or_incomplete",
         "valid_trial_count": sum(row["trial_status"] == "completed" for row in ordered),
         "failed_trial_count": sum(row["trial_status"] == "failed" for row in ordered),
         "invalid_trial_count": sum(row["trial_status"] == "invalid" for row in ordered),

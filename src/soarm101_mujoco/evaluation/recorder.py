@@ -10,7 +10,7 @@ import yaml
 class TrialRecorder:
     """Save one rollout as NPZ arrays plus JSON/YAML metadata."""
 
-    def save(self, directory, result, config: dict, seed: int) -> Path:
+    def save(self, directory, result, config: dict) -> Path:
         output = Path(directory).expanduser().resolve()
         output.mkdir(parents=True, exist_ok=True)
 
@@ -62,7 +62,6 @@ class TrialRecorder:
         np.savez_compressed(output / "trial_arrays.npz", **arrays)
 
         metadata = {
-            "seed": int(seed),
             "metrics": result.metrics.as_dict(),
             "ik_messages": [item.message for item in result.ik_results],
         }

@@ -47,7 +47,6 @@ PD_ILC_TRIAL_COLUMNS = (
     "experiment_id",
     "run_id",
     "method",
-    "seed",
     "initialization_case",
     "trial_index",
     "trial_status",
@@ -113,7 +112,7 @@ def _csv_value(value: Any) -> Any:
 
 
 class PDILCRunRecorder:
-    """Write one PD-ILC method/seed run with explicit learning signals."""
+    """Write one PD-ILC method run with explicit learning signals."""
 
     def __init__(
         self,
@@ -121,16 +120,12 @@ class PDILCRunRecorder:
         *,
         experiment_id: str,
         run_id: str,
-        seed: int,
         initialization_case: str,
         membership_tolerance: float,
     ):
         self.experiment_id = _safe_component(experiment_id, "experiment_id")
         self.run_id = _safe_component(run_id, "run_id")
         self.method = "pd_ilc"
-        self.seed = int(seed)
-        if self.seed < 0:
-            raise ValueError("seed must be non-negative")
         self.initialization_case = _safe_component(
             initialization_case, "initialization_case"
         )
@@ -145,7 +140,6 @@ class PDILCRunRecorder:
             / self.experiment_id
             / self.method
             / self.initialization_case
-            / f"seed_{self.seed:02d}"
         )
         self.output_directory.mkdir(parents=True, exist_ok=True)
 
@@ -154,7 +148,6 @@ class PDILCRunRecorder:
             "experiment_id",
             "run_id",
             "method",
-            "seed",
             "initialization_case",
             "paper_run_readiness",
             "experiment_semantics",
@@ -173,7 +166,6 @@ class PDILCRunRecorder:
             "experiment_id": self.experiment_id,
             "run_id": self.run_id,
             "method": self.method,
-            "seed": self.seed,
             "initialization_case": self.initialization_case,
         }
         for key, expected in identity.items():
@@ -280,7 +272,6 @@ class PDILCRunRecorder:
                 "experiment_id": self.experiment_id,
                 "run_id": self.run_id,
                 "method": self.method,
-                "seed": self.seed,
                 "initialization_case": self.initialization_case,
             }
         )
@@ -297,7 +288,6 @@ class PDILCRunRecorder:
                 "experiment_id",
                 "run_id",
                 "method",
-                "seed",
                 "initialization_case",
                 "trial_index",
                 "trial_status",
@@ -341,10 +331,10 @@ class PDILCRunRecorder:
             writer.writerow({key: _csv_value(value) for key, value in row.items()})
         return path
 
-    def write_seed_summary(self, summary: Mapping[str, Any], *, overwrite=False) -> Path:
-        path = self.output_directory / "seed_summary.yaml"
+    def write_run_summary(self, summary: Mapping[str, Any], *, overwrite=False) -> Path:
+        path = self.output_directory / "run_summary.yaml"
         if path.exists() and not overwrite:
-            raise FileExistsError(f"refusing to overwrite PD-ILC seed summary: {path}")
+            raise FileExistsError(f"refusing to overwrite PD-ILC run summary: {path}")
         path.write_text(
             yaml.safe_dump(dict(summary), sort_keys=False), encoding="utf-8"
         )
@@ -355,15 +345,16 @@ def read_pd_ilc_trials(path) -> list[dict[str, str]]:
     source = Path(path)
     with source.open("r", encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream)
-        if tuple(reader.fieldnames or ()) != PD_ILC_TRIAL_COLUMNS:
+        columns = tuple(name for name in (reader.fieldnames or ()) if name != "seed")
+        if columns != PD_ILC_TRIAL_COLUMNS:
             raise ValueError(f"unexpected PD-ILC trial schema: {source}")
         return list(reader)
 
 
-def aggregate_pd_ilc_seed(
+def aggregate_pd_ilc_run(
     rows: list[Mapping[str, Any]], *, expected_trial_count: int = 10
 ) -> dict[str, Any]:
-    """Aggregate 200 knots -> trial -> seed for an across-trial method."""
+    """Aggregate 200 knots -> trial -> run for an across-trial method."""
     if not rows:
         raise ValueError("cannot aggregate an empty PD-ILC run")
     ordered = sorted(rows, key=lambda row: int(row["trial_index"]))
@@ -377,9 +368,8 @@ def aggregate_pd_ilc_seed(
         "run_id": ordered[0]["run_id"],
         "method": "pd_ilc",
         "initialization_case": ordered[0]["initialization_case"],
-        "seed": int(ordered[0]["seed"]),
         "method_semantics": "ambient_chordal_error_across_trial_learning",
-        "seed_status": "complete" if complete else "failed_or_incomplete",
+        "run_status": "complete" if complete else "failed_or_incomplete",
         "valid_trial_count": sum(row["trial_status"] == "completed" for row in ordered),
         "failed_trial_count": sum(row["trial_status"] == "failed" for row in ordered),
         "invalid_trial_count": sum(row["trial_status"] == "invalid" for row in ordered),

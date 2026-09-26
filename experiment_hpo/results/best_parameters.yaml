@@ -1,0 +1,32 @@
+radam_ilc:
+  status: completed
+  combo_id: radam_ilc_042
+  score: 0.004148680454839092
+  parameters:
+    eta_0: 0.064
+    beta: 0.8
+    c_theta: 0.08
+    p: 0.6
+euclidean_adam_ilc:
+  status: completed
+  combo_id: euclidean_adam_ilc_047
+  score: 0.13499498255335893
+  parameters:
+    learning_rate_m: 0.008
+    beta1: 0.7
+    beta2: 0.999
+pd_ilc:
+  status: completed
+  combo_id: pd_ilc_048
+  score: 0.05181582661558124
+  parameters:
+    learning_gain_p: 0.28
+    learning_gain_d: 0.04
+pid:
+  status: completed
+  combo_id: pid_035
+  score: 0.0816781272213248
+  parameters:
+    kp: 0.85
+    ki: 0.08
+    kd: 0.16

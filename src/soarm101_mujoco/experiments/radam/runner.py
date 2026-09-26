@@ -30,7 +30,7 @@ from ...evaluation.joint_manifold_recorder import (
     JOINT_MANIFOLD_OPTIMIZER_ARRAY_KEYS,
     JOINT_MANIFOLD_SAMPLE_ARRAY_KEYS,
     JointManifoldRunRecorder,
-    aggregate_joint_manifold_seed,
+    aggregate_joint_manifold_run,
     read_joint_manifold_trials,
 )
 from ...kinematics.dh import StandardDHPenKinematics
@@ -157,6 +157,29 @@ def _display_points(output_xyz_m, geometry, normal_offset_m: float) -> np.ndarra
     return points + float(normal_offset_m) * normals
 
 
+
+def _surface_ink_trace(output_xyz_m, geometry, settings):
+    """Create display-only surface ink within a metric contact tolerance.
+
+    Raw FK, feasibility metrics and optimizer states are never projected or changed.
+    Radial surface anchoring is used only for the visual ink coordinates.
+    """
+    tolerance = float(settings.get("surface_contact_tolerance_m", 1.0e-4))
+    offset = float(settings["display_normal_offset_m"])
+    if not np.isfinite(tolerance) or tolerance < 0:
+        raise ValueError("surface_contact_tolerance_m must be finite and nonnegative")
+    if not np.isfinite(offset) or offset < 0:
+        raise ValueError("display_normal_offset_m must be finite and nonnegative")
+    points = np.asarray(output_xyz_m, dtype=float)
+    local = geometry.local_points(points)
+    radius = np.sqrt(np.sum((local / geometry.axes) ** 2, axis=1))
+    if np.any(radius <= np.finfo(float).tiny):
+        raise ValueError("surface ink is undefined at the ellipsoid centre")
+    contact = np.abs(geometry.signed_surface_distance_m(points)) <= tolerance
+    anchored = (local / radius[:, None]) @ geometry.rotation.T + geometry.position
+    return _display_points(anchored, geometry, offset), contact
+
+
 def _render_joint_trajectory(
     renderer,
     overlay: ViewerTrajectoryOverlay,
@@ -165,19 +188,23 @@ def _render_joint_trajectory(
     display_points,
     *,
     point_delay_s: float,
+    contact_mask,
 ) -> None:
-    """Move the kinematic model and grow the viewer-only raw-FK trace."""
+    """Move every sample; deposit ink only between consecutive surface-contact samples."""
     joints = np.asarray(joint_trajectory, dtype=float)
     points = np.asarray(display_points, dtype=float)
+    contact = np.asarray(contact_mask, dtype=bool)
+    if contact.shape != (len(points),) or len(joints) != len(points):
+        raise ValueError("contact mask and joint trajectory must match display samples")
     addresses = _mujoco_joint_addresses(renderer)
     line = overlay.begin_polyline(style)
-    for configuration, point in zip(joints, points):
+    for configuration, point, active in zip(joints, points, contact):
         if not renderer.viewer_running:
             break
         renderer.data.qpos[addresses] = configuration
         renderer.data.qvel[:] = 0.0
         mujoco.mj_forward(renderer.model, renderer.data)
-        line.append_point(point)
+        line.append_point(point, connected=bool(active))
         renderer.viewer_handle.sync()
         if point_delay_s > 0.0:
             time.sleep(point_delay_s)
@@ -502,7 +529,6 @@ def _manifest(
     *,
     experiment_id: str,
     run_id: str,
-    seed: int,
     trial_count: int,
     initial_surface: InitialTrajectory,
     initial_joint: InitialJointTrajectory,
@@ -515,7 +541,6 @@ def _manifest(
         "experiment_id": experiment_id,
         "run_id": run_id,
         "method": _SUPPORTED_METHOD,
-        "seed": int(seed),
         "initialization_case": initial_surface.selection,
         "run_status": "running",
         "failure_reason": None,
@@ -527,7 +552,8 @@ def _manifest(
         "raw_output": "MuJoCo pen_tip position from mj_forward; never projected",
         "formal_trial_ik_call_count": 0,
         "offline_initialization_ik_call_count": 200,
-        "experiment_scope": "deterministic_kinematic_fk_only",
+        "experiment_scope": "learning_based_model_error_compensation",
+        "model_mismatch_injection": "not_implemented",
         "geometric_contact_definition": dict(contract["geometric_contact_metric"]),
         "trial_count_requested": int(trial_count),
         "canonical_knot_count": 200,
@@ -578,7 +604,6 @@ def run_radam_experiment(
     output_root,
     *,
     experiment_id: str,
-    seed: int = 0,
     trial_count: int | None = None,
     render_every: int | None = None,
     initialization_case: str | None = None,
@@ -694,13 +719,12 @@ def run_radam_experiment(
                 )
             return raw_candidate
 
-        run_id = f"{_SUPPORTED_METHOD}_{initial_surface.case_id}_seed{int(seed):02d}"
+        run_id = f"{_SUPPORTED_METHOD}_{initial_surface.case_id}"
         recorder = JointManifoldRunRecorder(
             output_root,
             experiment_id=experiment_id,
             run_id=run_id,
             method=_SUPPORTED_METHOD,
-            seed=seed,
             initialization_case=initial_surface.selection,
             membership_tolerance=membership_tolerance,
         )
@@ -714,7 +738,6 @@ def run_radam_experiment(
             contract,
             experiment_id=experiment_id,
             run_id=run_id,
-            seed=seed,
             trial_count=trial_count,
             initial_surface=initial_surface,
             initial_joint=initial_joint,
@@ -741,6 +764,7 @@ def run_radam_experiment(
         )
         render_delay = float(settings["render_point_delay_s"])
         saved_display_traces: dict[int, np.ndarray] = {}
+        saved_contact_masks: dict[int, np.ndarray] = {}
         retained_overlay = None
         sample_parts = []
         optimizer_parts = []
@@ -827,9 +851,11 @@ def run_radam_experiment(
                     progress_callback(completed_count, "Running")
 
                 if trial_index in comparison_trials:
-                    saved_display_traces[trial_index] = _display_points(
-                        mujoco_output, output_geometry, display_offset
+                    ink_points, ink_contact = _surface_ink_trace(
+                        mujoco_output, output_geometry, overlay_settings
                     )
+                    saved_display_traces[trial_index] = ink_points
+                    saved_contact_masks[trial_index] = ink_contact
                 if trial_index in render_schedule:
                     rendered_trials.append(trial_index)
                     if (
@@ -861,6 +887,8 @@ def run_radam_experiment(
                                 retained_overlay.add_polyline(
                                     saved_display_traces[saved_trial],
                                     trial_styles[saved_trial],
+                                    segment_mask=(saved_contact_masks[saved_trial][:-1]
+                                                  & saved_contact_masks[saved_trial][1:]),
                                 )
                     if (
                         retained_overlay is not None
@@ -880,6 +908,7 @@ def run_radam_experiment(
                             joints,
                             saved_display_traces[trial_index],
                             point_delay_s=render_delay,
+                            contact_mask=saved_contact_masks[trial_index],
                         )
                         if retained_renderer.viewer_running:
                             retained_overlay.set_run_status(
@@ -920,7 +949,7 @@ def run_radam_experiment(
 
         # A geometry/recording failure can occur between periodic checkpoints.
         # Preserve every already-completed trial before producing the failed
-        # seed summary; the formal contract never silently discards those rows.
+        # run summary; the formal contract never silently discards those rows.
         if sample_parts:
             recorder.write_sample_arrays(
                 _concatenate(sample_parts, JOINT_MANIFOLD_SAMPLE_ARRAY_KEYS),
@@ -933,16 +962,16 @@ def run_radam_experiment(
 
         trial_csv = recorder.output_directory / "trial_metrics.csv"
         rows = read_joint_manifold_trials(trial_csv)
-        seed_summary = aggregate_joint_manifold_seed(
+        run_summary = aggregate_joint_manifold_run(
             rows, expected_trial_count=trial_count
         )
-        seed_summary["desired_trajectory_sha256"] = manifest[
+        run_summary["desired_trajectory_sha256"] = manifest[
             "desired_trajectory_sha256"
         ]
-        seed_summary["initial_joint_trajectory_sha256"] = manifest[
+        run_summary["initial_joint_trajectory_sha256"] = manifest[
             "initial_joint_trajectory_sha256"
         ]
-        recorder.write_seed_summary(seed_summary)
+        recorder.write_run_summary(run_summary)
         manifest["completed_trial_count"] = completed_count
         manifest["rendered_trials"] = rendered_trials
         manifest["run_status"] = (
@@ -960,7 +989,6 @@ def run_radam_experiment(
             "method": _SUPPORTED_METHOD,
             "mode": settings["mode"],
             "initialization_case": initial_surface.selection,
-            "seed": int(seed),
             "trial_count": trial_count,
             "completed_trial_count": completed_count,
             "rendered_trials": rendered_trials,
@@ -969,7 +997,7 @@ def run_radam_experiment(
             "output_directory": str(recorder.output_directory),
             "run_status": manifest["run_status"],
         }
-        if completed_count:
+        if completed_count and settings.get("generate_result_plots", True):
             from ...evaluation.comparison_report import generate_experiment_surface_plot
 
             plot_paths = generate_experiment_surface_plot(recorder.output_directory)

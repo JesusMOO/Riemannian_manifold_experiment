@@ -38,10 +38,11 @@ pid_experiment:
     canonical_step: 1.0
     canonical_step_unit: knot_not_physical_second
     kp: 0.85
-    ki: 0.04
-    kd: 0.08
+    ki: 0.08
+    kd: 0.16
     integral_state_limit_m_knot: 0.025
-    maximum_cartesian_correction_m: 0.025
+    # Shared baseline limits: Cartesian and joint vector L2 norms.
+    maximum_cartesian_correction_m: 0.03
     jacobian_damping: 1.0e-4
     maximum_joint_correction_rad: 0.20
     anti_windup: integral_vector_norm_clamp
@@ -73,7 +74,9 @@ pid_experiment:
     enabled: true
     source_field: raw_mujoco_mj_forward_pen_tip_after_pid_joint_correction
     output_projection: forbidden
-    display_normal_offset_m: 0.0008
+    # Display-only ink tolerance; numerical feasibility metrics remain unchanged.
+    surface_contact_tolerance_m: 0.0003
+    display_normal_offset_m: 0.00005
     desired:
       visible: false
       color_name: gray

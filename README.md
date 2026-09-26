@@ -22,6 +22,20 @@ Compare Riemannian Adam-ILC, Euclidean Adam-ILC, PD-ILC, and PID on tracking tra
 
 This project provides reproducible SO-ARM101 pen-drawing experiments in MuJoCo. It compares four control and learning methods on 200-point heart, circle, and triangle trajectories defined on an implicit ellipsoidal surface.
 
+The research objective is to compensate for model error through iterative
+learning. ILC methods update the joint trajectory between trials; PID is a non-learning
+feedback baseline. The current implementation evaluates raw MuJoCo forward
+kinematics and checks consistency with the analytical model; it does not inject
+a separate nominal-versus-plant model mismatch. Tracking RMSE alone therefore
+does not isolate model error from initialization and numerical errors.
+
+Runs are identified by experiment ID, method, and initialization case, with no
+random-seed option or seed field. New results are written directly under
+`<output-root>/<experiment-id>/<method>/<initialization>/`, with
+`run_summary.yaml`. Historical `seed_XX/` directories and `seed_summary.yaml`
+files remain unchanged; comparison reports and trial CSV readers accept the
+historical result layout/schema. Use a new experiment ID for each new run.
+
 The experiments evaluate the following methods:
 
 - **Riemannian Adam-ILC:** adaptive trial-to-trial learning on an implicit joint manifold.
@@ -55,6 +69,32 @@ run records its resolved parameters in `run_manifest.yaml` and its epsilon in
 `trial_metrics.csv` and `optimizer_state_arrays.npz`. Existing result archives
 retain the parameters used when they were generated; changing the configuration
 does not update their trajectories or metrics.
+
+## Shared baseline correction limits
+
+Euclidean Adam-ILC, PD-ILC, and PID use the same correction limits for all
+three initializations (`heart`, `circle`, and `triangle`):
+
+| Parameter | Shared setting |
+| --- | --- |
+| Cartesian correction vector L2 norm | 0.03 m (30 mm) |
+| Five-joint correction vector L2 norm | 0.20 rad |
+
+Each method first limits its Cartesian correction, maps it through the damped
+position Jacobian inverse, and then limits the joint correction. Corrections
+exceeding either limit are scaled uniformly to preserve their direction.
+The joint limit applies to the entire correction vector, not to each joint
+separately; joint position bounds are checked separately afterward.
+
+The runtime values are defined in `euclidean_adam_ilc.yaml`, `pd_ilc.yaml`, and
+`pid.yaml` under `src/soarm101_mujoco/assets/config/`. These settings apply to both
+standalone and four-method comparison runs. Riemannian Adam-ILC retains its
+separate error-relative step limit. PID's integral-state limit remains
+0.025 m·knot; it is distinct from the Cartesian correction limit.
+
+Archived results and their parameter snapshots retain the limits used when
+they were generated. New limits require new experiment runs; existing metrics
+must not be relabeled as results under the shared limits.
 
 ## Installation
 
@@ -119,7 +159,7 @@ Each standalone experiment (`soarm101-radam`, `soarm101-euclidean-adam-ilc`,
 `soarm101-pd-ilc`, and `soarm101-pid`) automatically exports its directional
 surface-distance chart after saving trial data, before waiting for the final
 viewer window to close. The PNG is saved beside `trial_metrics.csv` in
-`<output-root>/<experiment-id>/<method>/<initialization>/seed_XX/` as
+`<output-root>/<experiment-id>/<method>/<initialization>/` as
 `surface_deviation_<method>.png`. No four-method batch run is required.
 When some trials fail, the chart includes only completed trials; no chart is
 created if none completed.
@@ -131,7 +171,7 @@ Results are written to `results/` by default:
 | `sample_arrays.npz` | Per-trajectory-point data |
 | `optimizer_state_arrays.npz` | Optimizer state for applicable methods |
 | `trial_metrics.csv` | Per-trial metrics, including `surface_conformity_max_m`: maximum two-sided surface deviation |
-| `seed_summary.yaml` | Summary for each random seed |
+| `run_summary.yaml` | Summary for each method and initialization run |
 | `comparison_summary.csv` | Four-method comparison, including maximum inward and maximum outward distances across all trials |
 | `riemannian_gradient_norm.png` | R-ILC `global_riemannian_gradient_norm` per completed trial |
 | `loss.png` | R-ILC `loss_f_qk` evaluated before the trial update |

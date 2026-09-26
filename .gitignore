@@ -6,5 +6,16 @@ dist/
 .venv/
 output/
 tests/
-results/
+/results/
 example/
+
+# HPO: ignore all intermediate data, keep only reports/ and best_parameters.yaml
+experiment_hpo/results/**/runs/
+experiment_hpo/results/**/configs/
+experiment_hpo/results/**/search_manifest.yaml
+experiment_hpo/results/**/search_manifest.sha256
+experiment_hpo/results/**/tasks.csv
+experiment_hpo/results/.registry.lock
+experiment_hpo/results/.searches.json
+experiment_hpo/results/.last_search.json
+experiment_hpo/results/**/.hpo.lock

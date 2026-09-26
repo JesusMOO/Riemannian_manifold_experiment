@@ -18,7 +18,6 @@ def parse_args():
     )
     parser.add_argument("--output-root", default="results/formal")
     parser.add_argument("--experiment-id", required=True)
-    parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--trials", type=int, default=None)
     parser.add_argument("--render-every", type=int, default=None)
     parser.add_argument(
@@ -53,7 +52,6 @@ def main() -> int:
             config,
             args.output_root,
             experiment_id=args.experiment_id,
-            seed=args.seed,
             trial_count=args.trials,
             render_every=args.render_every,
             initialization_case=args.initialization,

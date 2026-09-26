@@ -1,6 +1,7 @@
 # Formal result-recording / experiment protocol contract.
 # This file defines the single-layer SO-ARM101 implicit-joint-manifold
-# experiment. It describes the deterministic kinematic FK study only.
+# experiment. Its research objective is learning-based model-error compensation;
+# the current evaluation backend uses kinematic FK.
 
 contract_type: formal_result_recording_and_experiment_protocol
 schema_version: joint_manifold_v5_q_filtered_control_shaping
@@ -21,7 +22,8 @@ experiment_identity:
     - radam_ilc
     - radamw_ilc
   experiment_layer: single_layer_kinematic_fk
-  study_scope: deterministic_kinematic_fk_only
+  study_scope: learning_based_model_error_compensation
+  model_mismatch_injection: not_implemented
   interpretation: >-
     Optimize the complete five-joint trajectory Q_k on the implicit product
     manifold M_q^200. Ellipsoid chart coordinates define the loss and metric
@@ -135,7 +137,7 @@ pid_baseline_extension:
     - frozen_initial_joint_trajectory_Q1
     - raw_MuJoCo_mj_forward_output_backend
     - single_200_knot_path_execution
-    - initialization_case_and_seed_pairing
+    - initialization_case_pairing
   controller_clock: canonical_knot_index_not_physical_seconds
   feedback_error: desired_xyz_minus_frozen_nominal_MuJoCo_FK_xyz
   feedback_mapping: damped_position_Jacobian_inverse_to_joint_correction
@@ -512,7 +514,7 @@ raw_result_artifacts:
       - trajectory_increment_and_second_difference_error_diagnostics
   trial_metrics_csv:
     one_row_per_trial: true
-  seed_summary_yaml:
+  run_summary_yaml:
     headline_source: tail10_and_AUC10_not_best_trial
   removed_artifacts:
     - IK_fields_inside_formal_trials
@@ -543,7 +545,7 @@ pid_result_artifacts:
   optimizer_state_arrays_npz: not_applicable
   trial_metrics_csv:
     one_row_per_trial: true
-  seed_summary_yaml:
+  run_summary_yaml:
     source: single_execution_metrics
     learning_metrics_AUC10_k50: not_applicable
 
@@ -570,7 +572,7 @@ pd_ilc_result_artifacts:
   optimizer_state_arrays_npz: not_applicable
   trial_metrics_csv:
     one_row_per_trial: true
-  seed_summary_yaml:
+  run_summary_yaml:
     learning_metrics: Tail10_AUC10_k50
     riemannian_loss_and_gradient: not_applicable
 
@@ -602,7 +604,7 @@ euclidean_adam_ilc_result_artifacts:
       - mapped_joint_update_and_Q_k_plus_1
   trial_metrics_csv:
     one_row_per_trial: true
-  seed_summary_yaml:
+  run_summary_yaml:
     learning_metrics: Tail10_AUC10_k50
     riemannian_loss_and_gradient: not_applicable
 
@@ -610,14 +612,14 @@ trial_failure_policy:
   preserve_manifest_and_completed_raw_data: true
   failed_or_invalid_trial_enters_tail10: false
   failed_or_invalid_trial_enters_AUC10: false
-  incomplete_seed_status: failed_or_incomplete
+  incomplete_run_status: failed_or_incomplete
   continue_after_geometry_failure: false
   missing_metrics: NaN_or_null
   analysis_time_exclusion_decisions: forbidden
 
 aggregation_policy:
   trial_summary_source: exactly_200_knots_of_one_trial
-  seed_headline:
+  run_headline:
     - tail10_tracking_rmse_m
     - auc10_normalized_tracking_rmse
     - k50

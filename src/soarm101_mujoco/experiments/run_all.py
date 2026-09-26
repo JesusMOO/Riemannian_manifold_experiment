@@ -167,7 +167,6 @@ def run_four_experiments(shape: str, project_root: Path) -> int:
             / f"{spec.name}_{timestamp}"
             / spec.name
             / shape
-            / "seed_00"
             / "trial_metrics.csv"
         )
         for spec in EXPERIMENTS

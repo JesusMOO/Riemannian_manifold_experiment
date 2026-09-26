@@ -7,7 +7,7 @@ from .joint_manifold_recorder import (
     JOINT_MANIFOLD_SAMPLE_ARRAY_KEYS,
     JOINT_MANIFOLD_TRIAL_COLUMNS,
     JointManifoldRunRecorder,
-    aggregate_joint_manifold_seed,
+    aggregate_joint_manifold_run,
     read_joint_manifold_trials,
 )
 from .metrics import SimulationMetrics
@@ -20,7 +20,7 @@ __all__ = [
     "JOINT_MANIFOLD_SAMPLE_ARRAY_KEYS",
     "JOINT_MANIFOLD_TRIAL_COLUMNS",
     "JointManifoldRunRecorder",
-    "aggregate_joint_manifold_seed",
+    "aggregate_joint_manifold_run",
     "build_completed_trial_metrics",
     "read_joint_manifold_trials",
     "SimulationMetrics",

@@ -23,7 +23,7 @@ from ...evaluation.euclidean_adam_ilc_recorder import (
     EUCLIDEAN_ADAM_ILC_OPTIMIZER_STATE_KEYS,
     EUCLIDEAN_ADAM_ILC_SAMPLE_ARRAY_KEYS,
     EuclideanAdamILCRunRecorder,
-    aggregate_euclidean_adam_ilc_seed,
+    aggregate_euclidean_adam_ilc_run,
     read_euclidean_adam_ilc_trials,
 )
 from ...kinematics.dh import StandardDHPenKinematics
@@ -43,6 +43,7 @@ from ..radam.runner import (
     _contract,
     _desired_surface,
     _display_points,
+    _surface_ink_trace,
     _initial_arrays,
     _open_initial_trajectory_viewer,
     _render_joint_trajectory,
@@ -287,7 +288,6 @@ def _manifest(
     *,
     experiment_id: str,
     run_id: str,
-    seed: int,
     trial_count: int,
     initial_surface,
     initial_joint: InitialJointTrajectory,
@@ -300,7 +300,6 @@ def _manifest(
         "experiment_id": experiment_id,
         "run_id": run_id,
         "method": _SUPPORTED_METHOD,
-        "seed": int(seed),
         "initialization_case": initial_surface.selection,
         "run_status": "running",
         "failure_reason": None,
@@ -373,7 +372,6 @@ def run_euclidean_adam_ilc_experiment(
     output_root,
     *,
     experiment_id: str,
-    seed: int = 0,
     trial_count: int | None = None,
     render_every: int | None = None,
     initialization_case: str | None = None,
@@ -452,13 +450,12 @@ def run_euclidean_adam_ilc_experiment(
         )
         joints = initial_joint.joint_positions_rad.copy()
         run_id = (
-            f"euclidean_adam_ilc_{initial_surface.case_id}_seed{int(seed):02d}"
+            f"euclidean_adam_ilc_{initial_surface.case_id}"
         )
         recorder = EuclideanAdamILCRunRecorder(
             output_root,
             experiment_id=experiment_id,
             run_id=run_id,
-            seed=seed,
             initialization_case=initial_surface.selection,
         )
         manifest_path = recorder.output_directory / "run_manifest.yaml"
@@ -471,7 +468,6 @@ def run_euclidean_adam_ilc_experiment(
             contract,
             experiment_id=experiment_id,
             run_id=run_id,
-            seed=seed,
             trial_count=trial_count,
             initial_surface=initial_surface,
             initial_joint=initial_joint,
@@ -498,6 +494,7 @@ def run_euclidean_adam_ilc_experiment(
         )
         render_delay = float(settings["render_point_delay_s"])
         saved_display_traces: dict[int, np.ndarray] = {}
+        saved_contact_masks: dict[int, np.ndarray] = {}
         retained_overlay = None
         sample_parts = []
         optimizer_parts = []
@@ -566,11 +563,11 @@ def run_euclidean_adam_ilc_experiment(
                     progress_callback(completed_count, "Running")
 
                 if trial_index in comparison_trials:
-                    saved_display_traces[trial_index] = _display_points(
-                        mujoco_output,
-                        geometry,
-                        display_offset,
+                    ink_points, ink_contact = _surface_ink_trace(
+                        mujoco_output, geometry, overlay_settings
                     )
+                    saved_display_traces[trial_index] = ink_points
+                    saved_contact_masks[trial_index] = ink_contact
                 if trial_index in render_schedule:
                     rendered_trials.append(trial_index)
                     if retained_renderer is None or not retained_renderer.viewer_running:
@@ -599,6 +596,8 @@ def run_euclidean_adam_ilc_experiment(
                                 retained_overlay.add_polyline(
                                     saved_display_traces[saved_trial],
                                     trial_styles[saved_trial],
+                                    segment_mask=(saved_contact_masks[saved_trial][:-1]
+                                                  & saved_contact_masks[saved_trial][1:]),
                                 )
                     if retained_overlay is not None and retained_renderer.viewer_running:
                         retained_overlay.set_run_status(
@@ -615,6 +614,7 @@ def run_euclidean_adam_ilc_experiment(
                             joints,
                             saved_display_traces[trial_index],
                             point_delay_s=render_delay,
+                            contact_mask=saved_contact_masks[trial_index],
                         )
                         if retained_renderer.viewer_running:
                             retained_overlay.set_run_status(
@@ -671,16 +671,16 @@ def run_euclidean_adam_ilc_experiment(
         rows = read_euclidean_adam_ilc_trials(
             recorder.output_directory / "trial_metrics.csv"
         )
-        seed_summary = aggregate_euclidean_adam_ilc_seed(
+        run_summary = aggregate_euclidean_adam_ilc_run(
             rows, expected_trial_count=trial_count
         )
-        seed_summary["desired_trajectory_sha256"] = manifest[
+        run_summary["desired_trajectory_sha256"] = manifest[
             "desired_trajectory_sha256"
         ]
-        seed_summary["initial_joint_trajectory_sha256"] = manifest[
+        run_summary["initial_joint_trajectory_sha256"] = manifest[
             "initial_joint_trajectory_sha256"
         ]
-        recorder.write_seed_summary(seed_summary)
+        recorder.write_run_summary(run_summary)
         manifest["completed_trial_count"] = completed_count
         manifest["rendered_trials"] = rendered_trials
         manifest["run_status"] = (
@@ -698,7 +698,6 @@ def run_euclidean_adam_ilc_experiment(
             "method": _SUPPORTED_METHOD,
             "mode": settings["mode"],
             "initialization_case": initial_surface.selection,
-            "seed": int(seed),
             "trial_count": trial_count,
             "completed_trial_count": completed_count,
             "rendered_trials": rendered_trials,
@@ -707,7 +706,7 @@ def run_euclidean_adam_ilc_experiment(
             "output_directory": str(recorder.output_directory),
             "run_status": manifest["run_status"],
         }
-        if completed_count:
+        if completed_count and settings.get("generate_result_plots", True):
             from ...evaluation.comparison_report import generate_experiment_surface_plot
 
             plot_paths = generate_experiment_surface_plot(recorder.output_directory)

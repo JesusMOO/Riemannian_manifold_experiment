@@ -47,7 +47,6 @@ PID_TRIAL_COLUMNS = (
     "experiment_id",
     "run_id",
     "method",
-    "seed",
     "initialization_case",
     "trial_index",
     "trial_status",
@@ -118,7 +117,7 @@ def _csv_value(value: Any) -> Any:
 
 
 class PIDRunRecorder:
-    """Write one PID method/seed run without optimizer or learning fields."""
+    """Write one PID method run without optimizer or learning fields."""
 
     def __init__(
         self,
@@ -126,16 +125,12 @@ class PIDRunRecorder:
         *,
         experiment_id: str,
         run_id: str,
-        seed: int,
         initialization_case: str,
         membership_tolerance: float,
     ):
         self.experiment_id = _safe_component(experiment_id, "experiment_id")
         self.run_id = _safe_component(run_id, "run_id")
         self.method = "pid"
-        self.seed = int(seed)
-        if self.seed < 0:
-            raise ValueError("seed must be non-negative")
         self.initialization_case = _safe_component(
             initialization_case, "initialization_case"
         )
@@ -150,7 +145,6 @@ class PIDRunRecorder:
             / self.experiment_id
             / self.method
             / self.initialization_case
-            / f"seed_{self.seed:02d}"
         )
         self.output_directory.mkdir(parents=True, exist_ok=True)
 
@@ -159,7 +153,6 @@ class PIDRunRecorder:
             "experiment_id",
             "run_id",
             "method",
-            "seed",
             "initialization_case",
             "paper_run_readiness",
             "experiment_semantics",
@@ -178,7 +171,6 @@ class PIDRunRecorder:
             "experiment_id": self.experiment_id,
             "run_id": self.run_id,
             "method": self.method,
-            "seed": self.seed,
             "initialization_case": self.initialization_case,
         }
         for key, expected in identity.items():
@@ -305,7 +297,6 @@ class PIDRunRecorder:
                 "experiment_id": self.experiment_id,
                 "run_id": self.run_id,
                 "method": self.method,
-                "seed": self.seed,
                 "initialization_case": self.initialization_case,
             }
         )
@@ -322,7 +313,6 @@ class PIDRunRecorder:
                 "experiment_id",
                 "run_id",
                 "method",
-                "seed",
                 "initialization_case",
                 "trial_index",
                 "trial_status",
@@ -373,10 +363,10 @@ class PIDRunRecorder:
             writer.writerow({key: _csv_value(value) for key, value in row.items()})
         return path
 
-    def write_seed_summary(self, summary: Mapping[str, Any], *, overwrite=False) -> Path:
-        path = self.output_directory / "seed_summary.yaml"
+    def write_run_summary(self, summary: Mapping[str, Any], *, overwrite=False) -> Path:
+        path = self.output_directory / "run_summary.yaml"
         if path.exists() and not overwrite:
-            raise FileExistsError(f"refusing to overwrite PID seed summary: {path}")
+            raise FileExistsError(f"refusing to overwrite PID run summary: {path}")
         path.write_text(
             yaml.safe_dump(dict(summary), sort_keys=False), encoding="utf-8"
         )
@@ -387,12 +377,13 @@ def read_pid_trials(path) -> list[dict[str, str]]:
     source = Path(path)
     with source.open("r", encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream)
-        if tuple(reader.fieldnames or ()) != PID_TRIAL_COLUMNS:
+        columns = tuple(name for name in (reader.fieldnames or ()) if name != "seed")
+        if columns != PID_TRIAL_COLUMNS:
             raise ValueError(f"unexpected PID trial schema: {source}")
         return list(reader)
 
 
-def aggregate_pid_seed(
+def aggregate_pid_run(
     rows: list[Mapping[str, Any]], *, expected_execution_count: int = 1
 ) -> dict[str, Any]:
     """Summarize the one fixed-controller PID execution."""
@@ -411,12 +402,11 @@ def aggregate_pid_seed(
         "run_id": ordered[0]["run_id"],
         "method": "pid",
         "initialization_case": ordered[0]["initialization_case"],
-        "seed": int(ordered[0]["seed"]),
         "method_semantics": (
             "single_frozen_nominal_cartesian_pid_path_execution_"
             "no_trial_domain_learning"
         ),
-        "seed_status": "complete" if complete else "failed_or_incomplete",
+        "run_status": "complete" if complete else "failed_or_incomplete",
         "valid_execution_count": sum(
             row["trial_status"] == "completed" for row in ordered
         ),
