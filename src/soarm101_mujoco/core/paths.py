@@ -18,11 +18,7 @@ def _require_file(path: Path, purpose: str) -> Path:
 
 
 def get_description_share() -> Path:
-    """Return the package-owned robot asset directory.
-
-    The historical function name is retained so downstream experiment code keeps
-    the same public API after the robot assets became package-local.
-    """
+    """Return the package-owned robot asset directory."""
     if not _ROBOT_ROOT.is_dir():
         raise FileNotFoundError(f"bundled SO-ARM101 assets do not exist: {_ROBOT_ROOT}")
     return _ROBOT_ROOT

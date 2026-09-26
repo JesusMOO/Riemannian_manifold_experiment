@@ -419,10 +419,6 @@ evaluation_metrics:
     rmse:
       field: tracking_rmse_m
       filename: comparison_tracking_rmse.png
-    gouge:
-      field: paper_inward_surface_distance_max_m
-      aggregation: maximum_over_200_knots_within_each_trial
-      filename: comparison_gouge.png
   primary_tracking:
     - tracking_rmse_m
     - tracking_mae_m

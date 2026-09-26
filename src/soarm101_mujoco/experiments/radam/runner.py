@@ -618,7 +618,7 @@ def run_radam_experiment(
     if settings.get("method") != _SUPPORTED_METHOD:
         raise ValueError("radam_experiment.method must be radam_ilc")
     if settings.get("mode") != "joint_configuration_implicit_manifold":
-        raise ValueError("old plant_in_loop RAdam mode has been removed")
+        raise ValueError(f"unsupported radam_experiment.mode: {settings.get('mode')!r}")
     trial_count = int(settings["trial_count"] if trial_count is None else trial_count)
     render_every = int(
         settings["render_every_trials"] if render_every is None else render_every

@@ -357,7 +357,7 @@ def summarize_all() -> dict:
         fcntl.flock(registry_lock, fcntl.LOCK_EX)
         registry = RESULTS_ROOT / ".searches.json"
         searches = json.loads(registry.read_text()) if registry.exists() else {}
-        # Preserve discovery of an older custom/combined search started before registration existed.
+        # Also discover searches recorded in the fallback most-recent-search file.
         if LAST_SEARCH.is_file():
             saved = json.loads(LAST_SEARCH.read_text())
             old_root = Path(saved["search_root"]).resolve()
@@ -405,7 +405,7 @@ def summarize_all() -> dict:
             else:
                 winners[method] = {**winner, "search_root": str(root)}
         if waiting:
-            # Do not present an old total as the result of newly selected searches.
+            # Only present the combined export when it matches the newly selected searches.
             target.unlink(missing_ok=True)
             print("Combined export deferred: all four algorithms must have completed searches with valid optima.", flush=True)
             return {"status": "waiting", "waiting": waiting}

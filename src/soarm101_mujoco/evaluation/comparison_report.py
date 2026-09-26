@@ -212,8 +212,8 @@ def _summary_row(
     }
 
 
-# Match example/0.png, 1.png, 3.png, and 4.png without changing the
-# independent directional surface-distance chart style.
+# Shared style for the convergence plots and the directional
+# surface-distance charts.
 REFERENCE_PLOT_STYLE = {
     "font.family": "serif",
     "font.serif": ["Times New Roman", "Liberation Serif", "DejaVu Serif"],
@@ -236,7 +236,7 @@ def _save_metric_plot(
     logarithmic: bool = False,
     radam_only: bool = False,
 ) -> None:
-    """Plot recorded trial values using the supplied example figures' style."""
+    """Plot recorded trial values using the shared comparison style."""
     with plt.rc_context(REFERENCE_PLOT_STYLE):
         figure = plt.figure(figsize=(1570 / 300, 1002 / 300), facecolor="white")
         axes = figure.add_axes((0.13, 0.14, 0.845, 0.65))
@@ -443,7 +443,7 @@ def generate_comparison_report(
             shape=shape,
         )
         outputs[key] = destination
-    # Re-exporting an older batch should leave only the current comparison plots.
+    # Re-exporting leaves only the current comparison plots in the directory.
     for obsolete in (
         "comparison_gouge.png",
         "comparison_inward_surface_distance.png",

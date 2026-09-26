@@ -30,11 +30,9 @@ a separate nominal-versus-plant model mismatch. Tracking RMSE alone therefore
 does not isolate model error from initialization and numerical errors.
 
 Runs are identified by experiment ID, method, and initialization case, with no
-random-seed option or seed field. New results are written directly under
+random-seed option or seed field. Results are written directly under
 `<output-root>/<experiment-id>/<method>/<initialization>/`, with
-`run_summary.yaml`. Historical `seed_XX/` directories and `seed_summary.yaml`
-files remain unchanged; comparison reports and trial CSV readers accept the
-historical result layout/schema. Use a new experiment ID for each new run.
+`run_summary.yaml`. Use a new experiment ID for each new run.
 
 The experiments evaluate the following methods:
 
@@ -66,9 +64,7 @@ The authoritative runtime settings are in `src/soarm101_mujoco/assets/config/rad
 
 Euclidean Adam-ILC retains its own baseline stabilizer and update rule. Each new
 run records its resolved parameters in `run_manifest.yaml` and its epsilon in
-`trial_metrics.csv` and `optimizer_state_arrays.npz`. Existing result archives
-retain the parameters used when they were generated; changing the configuration
-does not update their trajectories or metrics.
+`trial_metrics.csv` and `optimizer_state_arrays.npz`.
 
 ## Shared baseline correction limits
 
@@ -91,10 +87,6 @@ The runtime values are defined in `euclidean_adam_ilc.yaml`, `pd_ilc.yaml`, and
 standalone and four-method comparison runs. Riemannian Adam-ILC retains its
 separate error-relative step limit. PID's integral-state limit remains
 0.025 m·knot; it is distinct from the Cartesian correction limit.
-
-Archived results and their parameter snapshots retain the limits used when
-they were generated. New limits require new experiment runs; existing metrics
-must not be relabeled as results under the shared limits.
 
 ## Installation
 
@@ -181,15 +173,15 @@ Results are written to `results/` by default:
 
 The comparison figures and summary are saved in
 `results/four_experiments_<timestamp>/unit_experiment_<timestamp>/`. The batch automatically generates eight PNG figures: four convergence plots and
-four directional surface-distance charts. The convergence plots follow the
-reference images in `example/`: white backgrounds, bold serif text, complete
-axis frames, light gray grids, and the exact titles `Riemannian Gradient Norm`,
+four directional surface-distance charts. The convergence plots use white
+backgrounds, bold serif text, complete axis frames, light gray grids, and the
+exact titles `Riemannian Gradient Norm`,
 `Loss`, and `Tracking RMSE`. Their horizontal axis is labeled `ILC Trial`.
 Both RMSE plots connect recorded ILC trial values without smoothing and show the
 single PID execution as a cyan horizontal dashed baseline; R-ILC, Euclidean
 Adam-ILC, and PD-ILC are blue, red, and green, respectively. Gradient norm and
 loss use scientific notation and only R-ILC data. All four are 300-DPI PNGs.
-Axis ranges follow the actual data rather than copying historical example values. The four surface-distance charts use
+Axis ranges follow the actual data. The four surface-distance charts use
 trial numbers on the horizontal axis, positive outward maxima and negative inward
 maxima on the vertical axis, and a shared zero baseline within each chart. PID
 has one trial, so its chart contains one pair of directional bars. Each chart uses
@@ -219,8 +211,7 @@ The summary reads `trial_index`, `implicit_constraint_residual`, and
 that every completed trial has its recorded number of points. Per-trial CSVs
 retain their detailed metrics. Each directional bar is the maximum for that
 trial, while the comparison CSV reports the maximum across the whole run.
-Re-exporting replaces the old `comparison_gouge.png` with the four directional
-charts. These distances are geometric approximations,
+These distances are geometric approximations,
 not measurements of contact force or material deformation.
 
 ## Project Structure

@@ -36,7 +36,7 @@ Exports a single combined file after all four algorithm searches have finished a
 experiment_hpo/results/best_parameters.yaml
 ```
 
-The file contains the selected parameters, score, combination identifier, and source directory for each algorithm. Missing, incomplete, or entirely invalid searches prevent export. If an earlier combined file exists while the selected searches are incomplete, it is removed to prevent stale results from being used.
+The file contains the selected parameters, score, combination identifier, and source directory for each algorithm. Missing, incomplete, or entirely invalid searches prevent export. If a combined file exists while the selected searches are incomplete, it is removed so it cannot be mistaken for a completed result.
 
 ## Evaluation Protocol
 

@@ -183,7 +183,7 @@ def _finite(value: Any, name: str) -> float:
 
 
 class JointManifoldRunRecorder:
-    """Write one method run without old IK/contact/projection fields."""
+    """Write one method run's trial data, metrics, and optimizer state."""
 
     def __init__(
         self,
