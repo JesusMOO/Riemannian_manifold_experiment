@@ -25,12 +25,9 @@ This project provides reproducible SO-ARM101 pen-drawing experiments in MuJoCo. 
 The research objective is to compensate for model error through iterative
 learning. ILC methods update the joint trajectory between trials; PID is a non-learning
 feedback baseline. The current implementation evaluates raw MuJoCo forward
-kinematics and checks consistency with the analytical model; it does not inject
-a separate nominal-versus-plant model mismatch. Tracking RMSE alone therefore
-does not isolate model error from initialization and numerical errors.
+kinematics and checks consistency with the analytical model.
 
-Runs are identified by experiment ID, method, and initialization case, with no
-random-seed option or seed field. Results are written directly under
+Runs are identified by experiment ID, method, and initialization case. Results are written directly under
 `<output-root>/<experiment-id>/<method>/<initialization>/`, with
 `run_summary.yaml`. Use a new experiment ID for each new run.
 
